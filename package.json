@@ -1,0 +1,31 @@
+{
+  "name": "vatavriksha",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Vatavriksha (VVFT) - Family Tree Management Platform. Architecture baseline; see README.md.",
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "scripts": {
+    "docs:check": "echo \"Documentation structure check placeholder\"",
+    "prisma:uam:validate": "prisma validate --schema prisma/uam/schema.prisma",
+    "prisma:vvft:validate": "prisma validate --schema prisma/vvft/schema.prisma",
+    "prisma:uam:migrate": "prisma migrate dev --schema prisma/uam/schema.prisma",
+    "prisma:vvft:migrate": "prisma migrate dev --schema prisma/vvft/schema.prisma",
+    "prisma:uam:generate": "prisma generate --schema prisma/uam/schema.prisma",
+    "prisma:vvft:generate": "prisma generate --schema prisma/vvft/schema.prisma",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "build": "npm run build -w backend && npm run build -w frontend"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@prisma/client": "^6.0.0",
+    "@typescript-eslint/parser": "^8.74.0",
+    "prettier": "^3.10.1",
+    "prisma": "^6.0.0"
+  }
+}

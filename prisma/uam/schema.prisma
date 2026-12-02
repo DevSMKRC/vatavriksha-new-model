@@ -1,0 +1,306 @@
+// =============================================================
+// Vatavriksha (VVFT) — UAM (User Access Management) Prisma schema
+// Supabase PostgreSQL project: vvft-uam
+// PRD §6.1, §6.3, §6.4, §7, §26. Versioned migrations in ./migrations
+//
+// Supabase Auth's managed `auth.users` is NOT modeled or managed here.
+// Use the Supabase Auth user UUID as external identity (`user_uuid`).
+// Cross-project references to VVFT are stable UUIDs; no cross-DB FKs.
+// RLS policies are appended as raw SQL in migrations (Prisma can't emit them).
+// =============================================================
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../backend/generated/uam-client"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("UAM_DATABASE_URL") // pooled runtime connection
+  directUrl = env("UAM_DIRECT_URL")   // direct connection for `prisma migrate`
+}
+
+// ---------- enums ----------
+
+enum AccountStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+  LOCKED
+}
+
+enum PlatformRoleCode {
+  SUPER_ADMIN
+  ADMIN
+  SUPPORT
+  USER
+}
+
+enum LoginMethod {
+  PASSWORD
+  USERNAME_PASSWORD
+  EMAIL_PASSWORD
+  GOOGLE_OAUTH
+  TOTP
+  RECOVERY_CODE
+}
+
+enum LoginResult {
+  SUCCESS
+  FAILURE
+}
+
+enum MfaType {
+  TOTP
+}
+
+enum AuditResultStatus {
+  SUCCESS
+  FAILURE
+  DENIED
+}
+
+// ---------- user profile ----------
+
+model UserProfile {
+  userUuid          String        @id @map("user_uuid") @db.Uuid // Supabase Auth user UUID (external)
+  username          String        @unique(map: "uq_user_profiles_username") // case-insensitive uniqueness enforced in app + raw SQL (citext/lower index)
+  email             String        @unique(map: "uq_user_profiles_email")    // mirror; authoritative in Supabase Auth; never exposed cross-module
+  fullName          String        @map("full_name")
+  mobileNumber      String?       @map("mobile_number") // TEXT, not numeric; access-controlled
+  accountStatus     AccountStatus @default(ACTIVE) @map("account_status")
+  termsAcceptedAt   DateTime?     @map("terms_accepted_at")
+  privacyConsentAt  DateTime?     @map("privacy_consent_at")
+  lastLoginAt       DateTime?     @map("last_login_at")
+  profileData       Json          @default("{}") @map("profile_data")
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+
+  roleAssignments   UserRoleAssignment[]
+  sessions          UserSession[]
+  mfaSettings       UserMfaSetting[]
+  mfaRecoveryCodes  UserMfaRecoveryCode[]
+  loginHistory      UserLoginHistory[]
+  notificationPrefs UserNotificationPreferences?
+
+  @@map("user_profiles")
+}
+
+// ---------- RBAC ----------
+
+model RoleMaster {
+  roleId      BigInt   @id @default(autoincrement()) @map("role_id")
+  roleCode    String   @unique(map: "uq_role_master_code") @map("role_code")
+  roleName    String   @map("role_name")
+  description String?
+  isSystem    Boolean  @default(true) @map("is_system")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  rolePermissions RolePermission[]
+  assignments     UserRoleAssignment[]
+
+  @@map("role_master")
+}
+
+model PermissionMaster {
+  permissionId   BigInt   @id @default(autoincrement()) @map("permission_id")
+  permissionCode String   @unique(map: "uq_permission_master_code") @map("permission_code")
+  module         String
+  action         String
+  description    String?
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  rolePermissions RolePermission[]
+
+  @@map("permission_master")
+}
+
+model RolePermission {
+  rolePermissionId BigInt @id @default(autoincrement()) @map("role_permission_id")
+  roleId           BigInt @map("role_id")
+  permissionId     BigInt @map("permission_id")
+
+  role       RoleMaster       @relation(fields: [roleId], references: [roleId], onDelete: Cascade)
+  permission PermissionMaster @relation(fields: [permissionId], references: [permissionId], onDelete: Cascade)
+
+  @@unique([roleId, permissionId], map: "uq_role_permissions")
+  @@map("role_permissions")
+}
+
+model UserRoleAssignment {
+  assignmentId        BigInt    @id @default(autoincrement()) @map("assignment_id")
+  userUuid            String    @map("user_uuid") @db.Uuid
+  roleId              BigInt    @map("role_id")
+  assignedByUserUuid  String?   @map("assigned_by_user_uuid") @db.Uuid // soft ref to user; SUPER_ADMIN-only assignment enforced server-side
+  assignedAt          DateTime  @default(now()) @map("assigned_at")
+  revokedAt           DateTime? @map("revoked_at")
+  isActive            Boolean   @default(true) @map("is_active")
+
+  user UserProfile @relation(fields: [userUuid], references: [userUuid], onDelete: Cascade)
+  role RoleMaster  @relation(fields: [roleId], references: [roleId])
+
+  // active-role uniqueness via raw SQL partial unique index (see migrations)
+  @@index([userUuid])
+  @@index([roleId])
+  @@map("user_role_assignments")
+}
+
+// ---------- sessions ----------
+
+model UserSession {
+  sessionId       BigInt    @id @default(autoincrement()) @map("session_id")
+  userUuid        String    @map("user_uuid") @db.Uuid
+  sessionTokenHash String   @map("session_token_hash") // hashed; never stored/returned in clear
+  ipAddress       String?   @map("ip_address")
+  userAgent       String?   @map("user_agent")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  lastSeenAt      DateTime? @map("last_seen_at")
+  expiresAt       DateTime? @map("expires_at")
+  revokedAt       DateTime? @map("revoked_at")
+  revokedReason   String?   @map("revoked_reason")
+
+  user UserProfile @relation(fields: [userUuid], references: [userUuid], onDelete: Cascade)
+
+  @@index([userUuid])
+  @@index([expiresAt])
+  @@map("user_sessions")
+}
+
+// ---------- TOTP MFA (dedicated authenticator; PRD §6.4) ----------
+
+model UserMfaSetting {
+  settingId          BigInt    @id @default(autoincrement()) @map("setting_id")
+  userUuid           String    @unique(map: "uq_user_mfa_user") @map("user_uuid") @db.Uuid
+  mfaType            MfaType   @default(TOTP) @map("mfa_type")
+  isEnabled          Boolean   @default(false) @map("is_enabled")
+  enrolledAt         DateTime? @map("enrolled_at")
+  disabledAt         DateTime? @map("disabled_at")
+  lastVerifiedAt     DateTime? @map("last_verified_at")
+  supabaseFactorId   String?   @map("supabase_factor_id")   // prefer Supabase Auth MFA; reference
+  mfaFactorReference String?   @map("mfa_factor_reference")
+  secretEncrypted    String?   @map("secret_encrypted")     // encrypted at rest; server key; never returned. Null when Supabase Auth manages TOTP.
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  user UserProfile @relation(fields: [userUuid], references: [userUuid], onDelete: Cascade)
+
+  @@map("user_mfa_settings")
+}
+
+model UserMfaRecoveryCode {
+  recoveryId BigInt    @id @default(autoincrement()) @map("recovery_id")
+  userUuid   String    @map("user_uuid") @db.Uuid
+  codeHash   String    @unique(map: "uq_mfa_recovery_code_hash") @map("code_hash") // secure hash; never returned after generation
+  createdAt  DateTime  @default(now()) @map("created_at")
+  usedAt     DateTime? @map("used_at")
+  revokedAt  DateTime? @map("revoked_at")
+
+  user UserProfile @relation(fields: [userUuid], references: [userUuid], onDelete: Cascade)
+
+  @@index([userUuid])
+  @@map("user_mfa_recovery_codes")
+}
+
+// ---------- login history ----------
+
+model UserLoginHistory {
+  loginId             BigInt      @id @default(autoincrement()) @map("login_id")
+  userUuid            String?     @map("user_uuid") @db.Uuid // null for unknown-user failures
+  attemptedIdentifier String?     @map("attempted_identifier") // masked/hashed; no secrets
+  loginMethod         LoginMethod @map("login_method")
+  result              LoginResult
+  failureReason       String?     @map("failure_reason")
+  ipAddress           String?     @map("ip_address")
+  userAgent           String?     @map("user_agent")
+  createdAt           DateTime    @default(now()) @map("created_at")
+
+  user UserProfile? @relation(fields: [userUuid], references: [userUuid], onDelete: SetNull)
+
+  @@index([userUuid])
+  @@index([createdAt])
+  @@map("user_login_history")
+}
+
+// ---------- password reset audit ----------
+
+model PasswordResetAudit {
+  passwordResetAuditId BigInt    @id @default(autoincrement()) @map("password_reset_audit_id")
+  userUuid             String?   @map("user_uuid") @db.Uuid
+  emailHash            String?   @map("email_hash") // hashed; never reveal email existence
+  requestedAt          DateTime  @default(now()) @map("requested_at")
+  completedAt          DateTime? @map("completed_at")
+  resultStatus         String    @default("REQUESTED") @map("result_status")
+  ipAddress            String?   @map("ip_address")
+  requestId            String?   @map("request_id")
+
+  @@index([userUuid])
+  @@index([requestedAt])
+  @@map("password_reset_audit")
+}
+
+// ---------- audit (append-only) ----------
+
+model SecurityAuditLog {
+  auditId     BigInt    @id @default(autoincrement()) @map("audit_id")
+  actorUserUuid String? @map("actor_user_uuid") @db.Uuid
+  eventType   String    @map("event_type")
+  severity    String    @default("INFO")
+  description String?
+  metadata    Json      @default("{}") // redacted; no secrets
+  requestId   String?   @map("request_id")
+  sourceIp    String?   @map("source_ip")
+  userAgent   String?   @map("user_agent")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@index([eventType])
+  @@index([actorUserUuid])
+  @@index([createdAt])
+  @@map("security_audit_logs")
+}
+
+model UamAuditLog {
+  auditId       BigInt    @id @default(autoincrement()) @map("audit_id")
+  actorUserUuid String?   @map("actor_user_uuid") @db.Uuid
+  actorRole     String?   @map("actor_role")
+  action        String
+  module        String
+  entityType    String    @map("entity_type")
+  entityUuid    String?   @map("entity_uuid") @db.Uuid
+  oldValues     Json?     @map("old_values") // redacted
+  newValues     Json?     @map("new_values") // redacted
+  requestId     String?   @map("request_id")
+  sourceIp      String?   @map("source_ip")
+  userAgent     String?   @map("user_agent")
+  reason        String?
+  timestamp     DateTime  @default(now())
+  resultStatus  AuditResultStatus @default(SUCCESS) @map("result_status")
+
+  @@index([actorUserUuid])
+  @@index([entityType, entityUuid])
+  @@index([timestamp])
+  @@map("uam_audit_logs")
+}
+
+// ---------- notification preferences (authoritative; UAM; PRD §19.5/§19.7) ----------
+
+model UserNotificationPreferences {
+  preferenceId             BigInt   @id @default(autoincrement()) @map("preference_id")
+  userUuid                 String   @unique(map: "uq_notif_prefs_user") @map("user_uuid") @db.Uuid
+  familyDiscoveries        Boolean  @default(true) @map("family_discoveries")
+  submissionUpdates        Boolean  @default(true) @map("submission_updates")
+  familyActivity           Boolean  @default(true) @map("family_activity")
+  newMessages              Boolean  @default(true) @map("new_messages")
+  emailFamilyDiscoveries   Boolean  @default(false) @map("email_family_discoveries")
+  emailSubmissionUpdates   Boolean  @default(true) @map("email_submission_updates")
+  emailFamilyActivity      Boolean  @default(false) @map("email_family_activity")
+  emailNewMessages         Boolean  @default(true) @map("email_new_messages")
+  emailSecurity            Boolean  @default(true) @map("email_security")
+  // security_notifications always on; messaging prefs cannot disable essential safety/account notices (enforced server-side)
+  preferences              Json     @default("{}")
+  updatedAt                DateTime @updatedAt @map("updated_at")
+
+  user UserProfile @relation(fields: [userUuid], references: [userUuid], onDelete: Cascade)
+
+  @@map("user_notification_preferences")
+}
