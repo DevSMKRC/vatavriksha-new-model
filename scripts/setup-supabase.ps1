@@ -1,57 +1,69 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-  Create two Supabase projects (UAM + VVFT), generate strong passwords into local .env (gitignored),
-  fill connection strings, apply Prisma migrations, create least-privilege app roles, verify.
+  Create two Supabase projects (UAM + VVFT) in Mumbai ap-south-1, generate strong passwords into local .env (gitignored).
 .NOTES
-  PREREQ: `npx supabase login` (or set SUPABASE_ACCESS_TOKEN) and SUPABASE_ORG_ID.
-  No secrets are echoed. .env is never committed. PRD §6 §26.
+  PRD §6 §26. SAFE / IDEMPOTENT baseline.
+  - CLI must be authenticated: `npx supabase login` (or SUPABASE_ACCESS_TOKEN). Does NOT call `supabase login` blindly.
+  - Region validated against `supabase projects create --region` choices; default ap-south-1 (Mumbai).
+  - Checks org for EXISTING project names; does NOT create duplicates.
+  - **Creation requires explicit -ConfirmCreate** (paid resource + irreversible; PRD/req §6 of request).
+  - No `--size` (no paid instance upgrade), no `--high-availability`, no `--yes` project-create bypass.
+  - No secrets echoed. .env never committed. SUPABASE_ACCESS_TOKEN never written to .env.
+  - Does NOT auto-fetch keys, apply migrations, create app roles, or verify here; explicit next steps printed + docs/CONNECT_SUPABASE.md.
+    (Keeps this script safe; run those steps after connectivity is confirmed.)
+  NOT fully tested end-to-end against your account; verify `npx supabase orgs list` first.
 #>
 param(
-  [string]$OrgId = $env:SUPABASE_ORG_ID,
-  [string]$Region = "any",          # any available region
+  [string]$OrgId = "lovovcktwctymehywqgc",
+  [string]$Region = "ap-south-1",   # Mumbai
   [string]$UamName = "vvft-uam",
   [string]$VvftName = "vvft-family-tree",
-  [switch]$SkipCreate              # use existing projects; just fill .env + migrate + verify
+  [switch]$SkipCreate,
+  [switch]$ConfirmCreate            # REQUIRED to create resources
 )
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot -Parent)
 
+$ValidRegions = @('ap-east-1','ap-northeast-1','ap-northeast-2','ap-south-1','ap-southeast-1','ap-southeast-2','ca-central-1','eu-central-1','eu-central-2','eu-north-1','eu-west-1','eu-west-2','eu-west-3','sa-east-1','us-east-1','us-east-2','us-west-1','us-west-2')
+if ($Region -notin $ValidRegions) { throw "Region '$Region' not in supabase projects create choices. Mumbai = ap-south-1." }
+if (-not $OrgId) { throw "OrgId required (e.g. lovovcktwctymehywqgc)." }
+
 function New-Secret { param([int]$Len=24) ([Convert]::ToBase64String([System.Security.Cryptography.RandomNumberGenerator]::GetBytes($Len)) -replace '[+/=]','') }
 function New-Key { [Convert]::ToBase64String([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32)) }
 
-$supabase = @("supabase@latest")
-function Supa { & npx --yes @supabase @args }
+function Supa { & npx --yes supabase@latest @args }
 
-# --- ensure logged in ---
-if (-not $env:SUPABASE_ACCESS_TOKEN) { Supa login }
-
-if (-not $OrgId) {
-  Write-Output "Listing orgs; set SUPABASE_ORG_ID..."
-  Supa orgs list
-  throw "SUPABASE_ORG_ID required"
-}
+# --- verify auth (do NOT blindly `supabase login`) ---
+try { Supa orgs list | Out-Null } catch { throw "Supabase CLI not authenticated. Run `npx supabase login` or set SUPABASE_ACCESS_TOKEN. $_" }
 
 # --- generated secrets (written to local .env; NOT echoed; NOT committed) ---
 $uamDbPass = New-Secret; $vvftDbPass = New-Secret
 $uamAppPass = New-Secret; $vvftAppPass = New-Secret
 
+# --- no-duplicate check ---
+$existing = @()
+try { $existing = @((Supa projects list --output-format json | ConvertFrom-Json).projects) } catch { $existing = @() }
+function ProjectExists { param([string]$Name) @($existing | Where-Object { $_.name -eq $Name -and $_.organization_id -eq $OrgId }).Count -gt 0 }
+
 if (-not $SkipCreate) {
+  if (-not $ConfirmCreate) {
+    Write-Output "CONFIRMATION REQUIRED before creating any paid resources / irreversible changes."
+    Write-Output "Will create in org $OrgId region $Region : '$UamName', '$VvftName' (unless already present)."
+    Write-Output "Existing '$UamName': $(ProjectExists $UamName); Existing '$VvftName': $(ProjectExists $VvftName)"
+    throw "Re-run with -ConfirmCreate after confirming. (Also confirm billing/region with you.)"
+  }
   Write-Output "Creating projects in org $OrgId region $Region..."
-  Supa projects create $UamName --org-id $OrgId --region $Region --db-password $uamDbPass | Out-Null
-  Supa projects create $VvftName --org-id $OrgId --region $Region --db-password $vvftDbPass | Out-Null
+  if (ProjectExists $UamName) { Write-Output "skip create: '$UamName' already exists" } else { Supa projects create $UamName --org-id $OrgId --region $Region --db-password $uamDbPass | Out-Null }
+  if (ProjectExists $VvftName) { Write-Output "skip create: '$VvftName' already exists" } else { Supa projects create $VvftName --org-id $OrgId --region $Region --db-password $vvftDbPass | Out-Null }
 }
 
-Write-Output "NOTE: fetch project refs + keys from dashboard or `supabase projects list`."
-Write-Output "This scaffold writes a local .env skeleton; you must fill UAM_SUPABASE_URL/ANON/SERVICE_ROLE + DB urls."
-Write-Output "Generated DB passwords are stored in .env (gitignored); rotate if exposed."
-
-# --- write local .env skeleton (never committed) ---
+# --- write local .env skeleton (never committed; not echoed) ---
 $envPath = Join-Path (Get-Location) ".env"
 if (-not (Test-Path $envPath)) { Copy-Item ".env.example" $envPath }
 Add-Content $envPath @"
 
-# --- generated by setup-supabase.ps1 (gitignored; do NOT commit) ---
+# --- generated by setup-supabase.ps1 (gitignored; do NOT commit; rotate if exposed) ---
 UAM_APP_DB_PASSWORD=$uamAppPass
 VVFT_APP_DB_PASSWORD=$vvftAppPass
 SESSION_SECRET=$(New-Secret 32)
@@ -61,10 +73,12 @@ VERCEL_CRON_SECRET=$(New-Secret 32)
 "@
 
 Write-Output ""
-Write-Output "Next steps (see docs/CONNECT_SUPABASE.md):"
-Write-Output "1) Fill .env: UAM_SUPABASE_URL/ANON/SERVICE_ROLE_KEY, VVFT_*, UAM_DATABASE_URL/UAM_DIRECT_URL, VVFT_DATABASE_URL/VVFT_DIRECT_URL."
-Write-Output "2) npx prisma generate --schema prisma/uam/schema.prisma ; ... vvft"
-Write-Output "3) npx prisma migrate deploy --schema prisma/uam/schema.prisma ; ... vvft   (use *_DIRECT_URL)"
-Write-Output "4) psql DIRECT -f scripts/setup-app-roles.sql   (app role passwords from .env; NOBYPASSRLS; not committed)"
-Write-Output "5) Point *_DATABASE_URL at uam_app/vvft_app (pooled); NOT service_role; do NOT bypass RLS."
-Write-Output "6) node scripts/verify-db.mjs"
+Write-Output "Project DB passwords generated for creation are NOT echoed; app-role passwords stored in .env (gitignored)."
+Write-Output "Next (explicit; not run here) - see docs/CONNECT_SUPABASE.md:"
+Write-Output "1) `npx supabase projects list` -> get refs; copy URL + anon + service_role keys into .env (not echoed)."
+Write-Output "2) Build *_DATABASE_URL (pooled, role.<ref>, pgbouncer=true, connection_limit=1, port 6543) + *_DIRECT_URL (direct, 5432)."
+Write-Output "3) npx prisma generate --schema prisma/uam/schema.prisma ; ... vvft"
+Write-Output "4) npx prisma migrate deploy --schema prisma/uam/schema.prisma ; ... vvft   (use *_DIRECT_URL)"
+Write-Output "5) App-role: run scripts/setup-app-roles.sql (psql OR Supabase SQL editor) OR node scripts/setup-app-roles.mjs; passwords from .env; NOBYPASSRLS."
+Write-Output "6) Point *_DATABASE_URL at uam_app/vvft_app (pooled); NOT service_role; do NOT bypass RLS."
+Write-Output "7) node scripts/verify-db.mjs ; VVFT_STANDALONE=true npm run dev -w backend ; GET /api/health"

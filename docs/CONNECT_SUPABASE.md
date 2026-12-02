@@ -19,12 +19,13 @@ This guide gets you from zero to `GET /api/health` + `prisma migrate deploy` + c
 ```powershell
 npx supabase login                                   # interactive, once
 $env:SUPABASE_ORG_ID = "<org-id-from `npx supabase orgs list`>"
-pwsh scripts/setup-supabase.ps1                      # creates both projects + fills .env + prints next steps
+pwsh scripts/setup-supabase.ps1 -OrgId lovovcktwctymehywqgc -Region ap-south-1          # Mumbai; requires -ConfirmCreate to create
+pwsh scripts/setup-supabase.ps1 -OrgId lovovcktwctymehywqgc -Region ap-south-1 -ConfirmCreate
 # or, if you already created projects:
 pwsh scripts/setup-supabase.ps1 -SkipCreate
 ```
 
-> Script uses `npx supabase projects create ... --org-id --region --db-password`. **Choose a valid region** (`us-east-1`, `eu-west-1`, …; not literally `any` on CLI; list via dashboard/`npx supabase regions` if available). **Untested against your account — verify `npx supabase orgs list` first.** It writes generated app-role passwords + `SESSION_SECRET`/`ENCRYPTION_KEY`/`JOB_WORKER_SECRET` to local `.env` (not echoed, not committed). **No `SUPABASE_ACCESS_TOKEN` written to `.env`.**
+> **Mumbai `ap-south-1` is supported** (`supabase projects create --region` choice). Org `SMKRCVVFT` id `lovovcktwctymehywqgc`. Script validates region, verifies CLI auth (doesn't blindly `supabase login`), **checks org for existing `vvft-uam`/`vvft-family-tree` (no duplicates)**, **no `--size`/`--high-availability`**, no `--yes` project-create bypass, **requires explicit `-ConfirmCreate` before creating any paid resource / irreversible change**, no secrets echoed, `SUPABASE_ACCESS_TOKEN` not written. Uses `npx supabase projects create ... --org-id --region ap-south-1 --db-password`. Writes generated app-role + `SESSION_SECRET`/`ENCRYPTION_KEY`/`JOB_WORKER_SECRET`/`VERCEL_CRON_SECRET` to local `.env`. **Not fully tested against your account.** Keys/URLs fetched explicitly after; migrations/roles/verify are explicit steps (not auto-run by this script).
 
 Then complete `.env` (below) + run migrations + roles + verify (below). **If CLI project creation fails, use Option B.**
 
@@ -96,13 +97,15 @@ ALTER ROLE vvft_app WITH LOGIN PASSWORD '<VVFT_APP_DB_PASSWORD>'; ALTER ROLE vvf
 -- grants are applied by migration; or rerun scripts/setup-app-roles.sql
 ```
 
-psql script (per project, direct URL):
+psql script (per project, direct URL; **requires `psql`, which may not be installed on Windows**):
 ```bash
 psql "$UAM_DIRECT_URL"  -v app_role=uam_app  -v app_role_password="$UAM_APP_DB_PASSWORD"  -f scripts/setup-app-roles.sql
 psql "$VVFT_DIRECT_URL" -v app_role=vvft_app -v app_role_password="$VVFT_APP_DB_PASSWORD" -f scripts/setup-app-roles.sql
 ```
 
-Then set runtime `UAM_DATABASE_URL`/`VVFT_DATABASE_URL` to `uam_app`/`vvft_app` (pooled). `psql` not guaranteed on Windows; use Supabase SQL editor. 
+**No `psql` here?** Use **Supabase SQL editor** (paste `scripts/setup-app-roles.sql`, supply role + password; no psql `\set` then) **OR** run `node scripts/setup-app-roles.mjs` (no `psql`; uses generated Prisma + `*_DIRECT_URL` + `*_APP_DB_PASSWORD`; `CREATE ROLE IF NOT EXISTS` + `ALTER ROLE ... NOBYPASSRLS` + grants + revoke `_prisma_migrations`; no secrets printed). 
+
+Then set runtime `UAM_DATABASE_URL`/`VVFT_DATABASE_URL` to `uam_app`/`vvft_app` (pooled). 
 
 ## 5. Auth + storage + realtime (UAM + VVFT; later phases)
 

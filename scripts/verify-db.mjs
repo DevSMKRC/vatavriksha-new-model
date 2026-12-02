@@ -2,6 +2,10 @@
 // Run after `prisma migrate deploy`. No secrets printed.
 //   node scripts/verify-db.mjs
 import { createRequire } from 'node:module';
+import { config as loadDotenv } from 'dotenv';
+
+// Load local .env (gitignored). No secrets printed.
+loadDotenv(); loadDotenv({ path: '../.env' });
 
 const require = createRequire(import.meta.url);
 
