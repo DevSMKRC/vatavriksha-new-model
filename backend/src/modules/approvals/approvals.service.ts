@@ -34,7 +34,7 @@ export async function approveSubmission(submissionUuid: string, reviewerUuid: st
     if (fresh.submissionType === 'PERSON_UPDATE') {
       const { applyCanonicalPersonUpdate } = await import('../persons/persons.service');
       const personUuid = String(((fresh.originalPayload ?? {}) as Record<string, unknown>).personUuid ?? '');
-      appliedUuid = await applyCanonicalPersonUpdate(tx as typeof vvftDb, { personUuid, proposedChanges: (fresh.proposedChanges ?? {}) as Record<string, unknown> });
+      appliedUuid = await applyCanonicalPersonUpdate(tx as typeof vvftDb, { personUuid, proposedChanges: (fresh.proposedChanges ?? {}) as Record<string, unknown>, submissionId: fresh.submissionId });
     }
     if (fresh.submissionType === 'RELATIONSHIP') {
       const p = (fresh.originalPayload ?? {}) as Record<string, unknown>;

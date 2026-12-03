@@ -30,8 +30,24 @@ export async function createMember(userUuid: string, input: PersonInput) {
 // `originalPayload` retained. NOT created as canonical. Applied by approvals.applyCanonicalPerson.
 // Called by approvals (transactional) on admin approval. Creates canonical `person_master`. NOT exposed publicly. No self-approval.
 // Applied by approvals on admin approval. `submissionType=PERSON_UPDATE`. Applies proposed profile fields transactionally. canonical preserved until here. No silent overwrite. Original retained in `user_submission`.
-export async function applyCanonicalPersonUpdate(tx: typeof vvftDb, p: { personUuid: string; proposedChanges: Record<string, unknown> }) {
+export async function applyCanonicalPersonUpdate(tx: typeof vvftDb, p: { personUuid: string; proposedChanges: Record<string, unknown>; submissionId?: bigint }) {
   const o = p.proposedChanges;
+  // Priority 3: detect concurrent/conflicting submissions. Compare recorded `old_value` (submission_change_set) vs CURRENT canonical; do NOT silently overwrite.
+  if (p.submissionId != null) {
+    const changes = await tx.submissionChangeSet.findMany({ where: { submissionId: p.submissionId } });
+    if (changes.length) {
+      const personId = (await tx.personMaster.findUniqueOrThrow({ where: { personUuid: p.personUuid }, select: { personId: true } })).personId;
+      const current = await tx.personProfile.findUnique({ where: { personId } });
+      for (const ch of changes) {
+        const cur = (current as Record<string, unknown> | null)?.[ch.fieldName] ?? null;
+        const old = ch.oldValue ?? null;
+        const norm = (x: unknown) => (x instanceof Date ? x.toISOString().slice(0, 10) : x == null ? null : String(x));
+        if (norm(cur) !== norm(old)) {
+          throw new HttpError(409, 'CONFLICT', `conflict on field ${ch.fieldName}: canonical changed since submission; not silently overwriting; re-review required`);
+        }
+      }
+    }
+  }
   const data: Record<string, unknown> = {};
   if ('displayName' in o) data.displayName = o.displayName ?? null;
   if ('genderCode' in o) data.genderCode = o.genderCode ?? null;
