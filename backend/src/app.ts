@@ -2,6 +2,12 @@ import express, { type Express, type Request, type Response } from 'express';
 import './config/env'; // loads .env + validates server-side config (no secrets printed)
 import { requestId } from './middleware/requestId';
 import { errorHandler, notFound } from './middleware/errorHandler';
+import { authRouter } from './modules/auth/auth.routes';
+import { uamRouter, usersRouter } from './modules/uam/uam.routes';
+import { personsRouter } from './modules/persons/persons.routes';
+import { relationshipsRouter } from './modules/relationships/relationships.routes';
+import { approvalsRouter } from './modules/approvals/approvals.routes';
+import { familyTreeRouter } from './modules/family-tree/family-tree.routes';
 
 // Express-compatible, Vercel-serverless-compatible app (PRD §5.3 §5.4).
 // Does NOT require a permanently running server; exported for serverless mounting.
@@ -13,13 +19,24 @@ export function createApp(): Express {
   app.use(express.json({ limit: '1mb' }));
   app.use(requestId);
 
-  // Liveness/readiness (no sensitive data).
+  // Liveness/readiness (no sensitive data; NOT DB-backed; see scripts/verify-db.mjs for DB check).
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({ ok: true, data: { status: 'ok' }, meta: { requestId: res.getHeader('x-request-id') } });
   });
 
-  // Domain routers are mounted per module as they are implemented (PRD §23; docs/modules/*).
-  // e.g. app.use('/api/v1/auth', authRouter); — added in Phase 2+.
+  // Phase 1 — UAM + authentication. UAM-only tables; VVFT separate. No secrets in responses.
+  app.use('/api/v1/auth', authRouter);
+  app.use('/api/v1', uamRouter);              // /me, /sessions, /roles, /permissions
+  app.use('/api/v1/users', usersRouter);      // admin user listing (RBAC)
+  app.use('/api/v1/roles', uamRouter);        // RBAC reads (RBAC-gated inside)
+  app.use('/api/v1/permissions', uamRouter);
+  app.use('/api/v1/sessions', uamRouter);
+
+  // P0 VVFT family data. authenticated; RBAC; no self-approval; approved-only tree; no hard delete; no public pending. VVFT only.
+  app.use('/api/v1/persons', personsRouter);
+  app.use('/api/v1/relationships', relationshipsRouter);
+  app.use('/api/v1/approvals', approvalsRouter);
+  app.use('/api/v1/family-tree', familyTreeRouter);
 
   app.use(notFound);
   app.use(errorHandler);

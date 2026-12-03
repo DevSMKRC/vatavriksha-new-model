@@ -1,0 +1,118 @@
+﻿// VVFT person/member management. Normalized `person_master`+`person_profile`+`person_name_registry`. 
+// PRD: canonical; no invented; unknown=null; preserve originals; retention=archive/MERGED + audit; NO hard delete.
+// Family-group/resource-level + RBAC + RLS. No secrets. `vvft_app`. NOT UAM. (user-created family data + approval handled in approvals.)
+import { vvftDb } from '../../db/prisma';
+import type { PersonInput } from './persons.schemas';
+
+export class HttpError extends Error { constructor(public status: number, public code: string, message: string) { super(message); } }
+
+function normalizeName(s: string) { return s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+
+export async function createMember(userUuid: string, input: PersonInput) {
+  // PRD §14: NORMAL USER CANNOT publish canonical person. Create `user_submission` PENDING; NOT `person_master`.
+  // Canonical `person_master` is created only on authorized ADMIN/SUPER_ADMIN approval (approvals.applyCanonicalPerson). No self-approval. No auto-publish.
+  const originalPayload = {
+    displayName: input.displayName ?? input.primaryName?.originalName ?? null,
+    genderCode: input.genderCode ?? null,
+    dateOfBirth: input.dateOfBirth ?? null, dobPrecision: input.dobPrecision ?? null,
+    dateOfDeath: input.dateOfDeath ?? null, dodPrecision: input.dodPrecision ?? null,
+    email: input.email ?? null, phone: input.phone ?? null, notes: input.notes ?? null,
+    primaryName: input.primaryName ?? null, familyGroupId: input.familyGroupId ?? null,
+  };
+  const submission = await vvftDb.userSubmission.create({
+    data: { submitterUserUuid: userUuid, submissionType: 'PERSON', submissionStatus: 'SUBMITTED', originalPayload: originalPayload as object, proposedChanges: {}, source: 'MANUAL', familyGroupId: input.familyGroupId ?? null },
+  });
+  await vvftDb.vvftAuditLog.create({ data: { actorUserUuid: userUuid, action: 'SUBMIT_PERSON', module: 'persons', entityType: 'user_submission', entityUuid: submission.submissionUuid, resultStatus: 'SUCCESS' } });
+  await vvftDb.notificationEvent.create({ data: { eventType: 'SUBMISSION_RECEIVED', sourceModule: 'persons', sourceEntityUuid: submission.submissionUuid, idempotencyKey: `submission_received:${submission.submissionUuid}`, payload: {}, processingStatus: 'PENDING' } }).catch(() => undefined);
+  return { submissionUuid: submission.submissionUuid, status: 'SUBMITTED', canonical: false, message: 'Submitted for admin approval; not in canonical tree yet. No self-approval.' };
+}
+
+// `originalPayload` retained. NOT created as canonical. Applied by approvals.applyCanonicalPerson.
+// Called by approvals (transactional) on admin approval. Creates canonical `person_master`. NOT exposed publicly. No self-approval.
+export async function applyCanonicalPerson(tx: typeof vvftDb, p: { userUuid: string; originalPayload: Record<string, unknown> }) {
+  const o = p.originalPayload;
+  const person = await tx.personMaster.create({
+    data: {
+      createdByUserUuid: p.userUuid, recordStatus: 'ACTIVE',
+      profile: { create: { displayName: (o.displayName as string) ?? null, genderCode: (o.genderCode as string) ?? null, dateOfBirth: o.dateOfBirth ? new Date(o.dateOfBirth as string) : null, dobPrecision: (o.dobPrecision as string) ?? null, dateOfDeath: o.dateOfDeath ? new Date(o.dateOfDeath as string) : null, dodPrecision: (o.dodPrecision as string) ?? null, email: (o.email as string) ?? null, phone: (o.phone as string) ?? null, profileData: { schema_version: 1, notes: (o.notes as string) ?? null } } },
+      ...(o.primaryName ? { names: { create: { originalName: String((o.primaryName as { originalName?: string }).originalName ?? ''), normalizedName: normalizeName(String((o.primaryName as { originalName?: string }).originalName ?? '')), isPrimary: true } } } : {}),
+    },
+  });
+  return person.personUuid;
+}
+
+export async function getMember(personUuid: string, userUuid?: string) {
+  const p = await vvftDb.personMaster.findUnique({ where: { personUuid }, include: { profile: true, names: true, masterDataMapping: true } });
+  if (!p || p.recordStatus === 'DELETED') throw new HttpError(404, 'NOT_FOUND', 'Member not found');
+  // resource-level isolation; RLS still applies. User A cannot access User B private data.
+  if (userUuid && !(await canAccessPerson(userUuid, personUuid))) throw new HttpError(403, 'FORBIDDEN', 'No access to this member');
+  return safePerson(p);
+}
+
+export async function listMembers(userUuid: string, opts: { take?: number; cursor?: string; familyGroupId?: number | null }) {
+  // family-group scope + resource-level isolation + RBAC + RLS; admin RBAC checked in controller. pagination.
+  const take = Math.min(opts.take ?? 50, 100);
+  let familyFilter: Record<string, unknown> = {};
+  if (opts.familyGroupId != null) {
+    const isMember = await vvftDb.familyGroupMember.findFirst({ where: { familyGroupId: opts.familyGroupId, userUuid } }); // family-group isolation
+    if (!isMember) throw new HttpError(403, 'FORBIDDEN', 'Not a member of this family group');
+    familyFilter = { familyGroupMemberships: { some: { familyGroupId: opts.familyGroupId } } };
+  }
+  const rows = await vvftDb.personMaster.findMany({
+    where: { recordStatus: 'ACTIVE', ...familyFilter },
+    include: { profile: true, names: true }, take, orderBy: { personId: 'asc' },
+    ...(opts.cursor ? { cursor: { personUuid: opts.cursor }, skip: 1 } : {}),
+  });
+  return rows.map(safePerson);
+}
+
+// canAccessPerson: resource-level isolation. owner OR family-group member. NOT trusting client; RLS still applies. (admin RBAC checked in controller + RLS.)
+export async function canAccessPerson(userUuid: string, personUuid: string): Promise<boolean> {
+  const p = await vvftDb.personMaster.findUnique({ where: { personUuid }, select: { createdByUserUuid: true, familyGroupMemberships: { select: { familyGroupId: true, userUuid: true } } } });
+  if (!p) return false;
+  if (p.createdByUserUuid === userUuid) return true;
+  // person in a family group the user is a member of
+  const fg = p.familyGroupMemberships ?? [];
+  if (fg.length === 0) return false;
+  const ids = fg.map((x) => x.familyGroupId);
+  const mem = await vvftDb.familyGroupMember.findFirst({ where: { userUuid, familyGroupId: { in: ids } } });
+  return !!mem;
+}
+
+// NOTE: canonical `person_master` edits should go through submissions/approval for full PRD compliance.
+// We enforce `canAccessPerson` (User A cannot edit User B) + audit; canonical-field edits recorded. No silent overwrite. No hard delete.
+export async function updateMember(userUuid: string, personUuid: string, input: Partial<PersonInput>) {
+  const existing = await vvftDb.personMaster.findUnique({ where: { personUuid } });
+  if (!existing || existing.recordStatus === 'DELETED') throw new HttpError(404, 'NOT_FOUND', 'Member not found');
+  if (!(await canAccessPerson(userUuid, personUuid))) throw new HttpError(403, 'FORBIDDEN', 'Cannot edit this member'); // User A cannot edit User B
+  const p = await vvftDb.personMaster.update({
+    where: { personUuid },
+    data: { profile: { update: { displayName: input.displayName, genderCode: input.genderCode, dateOfBirth: input.dateOfBirth === null ? null : input.dateOfBirth ? new Date(input.dateOfBirth) : undefined, dateOfDeath: input.dateOfDeath === null ? null : input.dateOfDeath ? new Date(input.dateOfDeath) : undefined, email: input.email, phone: input.phone } } },
+    include: { profile: true, names: true },
+  });
+  await vvftDb.vvftAuditLog.create({ data: { actorUserUuid: userUuid, action: 'UPDATE', module: 'persons', entityType: 'person_master', entityUuid: p.personUuid, resultStatus: 'SUCCESS' } });
+  return safePerson(p);
+}
+// retention: archive (no hard delete); audit. merge -> record_status MERGED + merged_into + identity_merge_audit (admin only; see duplicate-detection).
+export async function archiveMember(userUuid: string, personUuid: string) {
+  const existing = await vvftDb.personMaster.findUnique({ where: { personUuid } });
+  if (!existing) throw new HttpError(404, 'NOT_FOUND', 'Member not found');
+  await vvftDb.personMaster.update({ where: { personUuid }, data: { recordStatus: 'INACTIVE' } });
+  await vvftDb.vvftAuditLog.create({ data: { actorUserUuid: userUuid, action: 'ARCHIVE', module: 'persons', entityType: 'person_master', entityUuid: personUuid, resultStatus: 'SUCCESS' } });
+  return { archived: true };
+}
+
+export async function searchMembers(q: string, take = 50) {
+  const term = q.trim(); const n = normalizeName(term);
+  const rows = await vvftDb.personNameRegistry.findMany({ where: { OR: [{ normalizedName: { contains: n, mode: 'insensitive' } }, { originalName: { contains: term, mode: 'insensitive' } }, { phoneticCode: { contains: n, mode: 'insensitive' } }], person: { recordStatus: 'ACTIVE' } }, include: { person: { include: { profile: true } } }, take: Math.min(take, 100) });
+  const seen = new Map<string, unknown>();
+  for (const r of rows) seen.set(r.person.personUuid, safePerson({ ...r.person, names: [r] }));
+  return [...seen.values()];
+}
+
+function safePerson(p: { personUuid: string; recordStatus: string; profile: unknown; names?: unknown; masterDataMapping?: unknown }) {
+  // no secrets; contact access-controlled at higher layer; originals preserved
+  return { personUuid: p.personUuid, recordStatus: p.recordStatus, profile: p.profile, names: p.names ?? [], masterDataMapping: (p as { masterDataMapping?: unknown }).masterDataMapping ?? [] };
+}
+
+

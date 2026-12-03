@@ -1,45 +1,47 @@
 # Module Context — auth
 
 ## 1. Module Overview
-Frontend + backend authentication entry points: registration, login (user ID / email + password), Google OAuth, email verification, forgot/reset password, logout, session bootstrap. Wraps **Supabase Auth**. No auth secrets in browser.
+**PHASE 1 IMPLEMENTED + TESTED (backend).** Server-side authentication on **Supabase Auth (UAM)**: registration, login (user ID **or** email + password), logout, session management, forgot/reset password, password security, auth middleware, **RBAC**, no-secret responses. Frontend auth screens NOT yet built. **Google OAuth + TOTP not in this scope** (see `authenticator`, PRD Phase 2).
 
 ## 2. Business Requirements
-PRD §7.1–§7.3, §7.5. Registration fields + consent; unique email + username; password policy; email verification; default USER; no public admin assignment; user ID + email login; username→account lookup server-side w/o enumeration; Google OAuth + linking + verified email; secure session; **never reveal email existence**. MFA handoff to `authenticator`. **Separate authenticator module.**
+PRD §7.1–§7.3,§7.5,§4.5,§6.1,§27. Registration fields + consent; unique email+username; strong password (≥12 + complexity); email verification; **default USER; public can't assign admin**; user id + email login; **username→account server-side; no enumeration**; Supabase Auth authoritative; secure session; **logout; session revoke; no secrets; rate-limit; no enumeration; reset revokes sessions; security event; audit.** **No fake auth; no hardcoded creds.**
 
 ## 3. Module Boundaries
-Auth ≠ RBAC (`uam`) ≠ TOTP (`authenticator`) ≠ Google OAuth (login) vs Google Authenticator (MFA). No family data here. Uses UAM identity service.
+`auth` (backend `modules/auth`, `middleware/authenticate`, `lib/supabaseUam`, `services/uamService`) on **UAM only**; `uam` RBAC; `authenticator` TOTP; `mfa`. No VVFT writes. No service-role to browser. **No claiming real provider tested.**
 
 ## 4. Folder and File Mapping
-Not created yet. Proposed ownership: `frontend/auth`, `backend/auth`. (PRD §28.5.)
+- backend: `backend/src/modules/auth/{auth.routes,auth.controller,auth.service,auth.schemas,auth.schemas.test,auth.service.test}.ts`; `backend/src/middleware/{authenticate,rateLimit,authenticate.test}.ts`; `backend/src/lib/supabaseUam.ts`; `backend/src/services/uamService.ts`. 
+- frontend `frontend/src/modules/auth` (NOT built). 
+- mounted `/api/v1/auth`. 
 
 ## 5. Database Dependencies
-**UAM.** `user_profiles`, `user_login_history`, `password_reset_audit`, `security_audit_logs`, `uam_audit_logs`, `user_sessions`, `user_role_assignments`. Supabase `auth.users` (managed; not Prisma). No VVFT tables. No cross-DB FK.
+**UAM.** `user_profiles`,`role_master`,`permission_master`,`user_role_assignments`,`user_sessions`,`user_login_history`,`password_reset_audit`,`security_audit_logs`,`uam_audit_logs`. Supabase `auth.users`. `uam_app`. **Not VVFT.**
 
 ## 6. API Dependencies
-`/api/v1/auth/*` (register, login, logout, verify-email, forgot-password, reset-password, callback, session). Per `docs/api/API_INDEX.md`. Authn; no secrets in responses. Calls `uam`, `authenticator`. See `REGISTRATION_WORKFLOW.md`.
+`/api/v1/auth/{register,login,logout,forgot-password,reset-password}`; `/me`,`/sessions`,`/sessions/revoke`,`/roles`,`/roles/master`,`/permissions`,`/users`. `docs/api/openapi.json`. `docs/api/API_INDEX.md`. 
 
 ## 7. Frontend Dependencies
-Pages: register, login, verify-email, forgot/reset, OAuth callback. Components/forms (RHF+Zod); hooks; service calling API. No service-role key; only anon key + tokens.
+NOT built. (registration/login/forgot/reset + protected routes + session persistence; no secrets in browser.) 
 
 ## 8. Backend Dependencies
-routes/controllers/services/repository; `requireAuth` middleware; `uam` identity service; `authenticator` handoff; Zod schemas; centralized errors; rate limits; audit.
+`getSupabaseUam` (server-only `UAM_SUPABASE_*`); `uamService`; `uamDb`; `requireAuth`,`requireRole`,`rateLimit`; Zod; `errorHandler`. 
 
 ## 9. Business Rules
-No enumeration; no admin self-assign; verify email; uniqueness; reset revokes sessions; security event; never log secrets; **not auto-approve anything.**
+No self-approval etc n/a; default USER; no admin self-assign; no enumeration; no secrets; audit + login history + security; session token hashed; append-only. **`/api/health` not DB-backed.** 
 
 ## 10. Security and Authorization
-RLS; server token verify; rate limit; lockout; no secrets; audit; security notifications; **not rely on UI.**
+Server-side verify; RBAC SA/ADMIN/SUPPORT/USER; **no UI-only; no service-role to frontend; no `.env`; no secrets in logs/responses; RLS; `uam_app NOBYPASSRLS`.** 
 
 ## 11. Integration Dependencies
-`uam`, `authenticator`, `notifications` (security alerts), `audit`, `user-dashboard`. Supabase Auth. 
+`uam`,`authenticator`,`notifications`,`audit`,`user-dashboard`. Supabase Auth. 
 
 ## 12. Testing
-Registration validation; uniqueness; no enumeration; OAuth; reset; session; rate-limit; security tests.
+`auth.schemas.test`(7) `auth.service.test`(6) `authenticate.test`(4) + app(3): **20 backend tests pass; `npm run build` pass.** **NOT tested against real Supabase Auth provider** (no provider config; no real signup; nothing printed). 
 
 ## 13. Change History
 | Date | Changed files | Description | Migration | API change | Breaking |
 |---|---|---|---|---|---|
-| 2026-12-01 | (docs) CONTEXT.md | Initial context | none | none | no |
+| 2026-12-03 | auth.*, authenticate, rateLimit, supabaseUam, uamService, app | Phase 1 auth + RBAC | none | `/api/v1/auth/*`,`/me`,`/sessions`,`/roles`,`/permissions`,`/users` | no |
 
 ## 14. Current Implementation Status
-`NOT_STARTED`
+`IN_PROGRESS` (backend Phase-1 tested; frontend + TOTP/Google + real-provider verification pending)

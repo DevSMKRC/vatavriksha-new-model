@@ -42,4 +42,4 @@ RBAC matrix; SA safeguards; no enumeration; RLS; audit; no secrets.
 | 2026-12-01 | (docs) CONTEXT.md | Initial context | none | none | no |
 
 ## 14. Current Implementation Status
-`NOT_STARTED`
+`IN_PROGRESS` — Phase 1: RBAC + session + `/me`,`/sessions`,`/roles`,`/permissions`,`/users` + `uamService` + `authenticate`/`requireRole` + `uam_app NOBYPASSRLS`; `uamRouter` tested (backend 20 tests pass). Super-Admin assignment UI + role-permission admin + real-provider verification pending.

@@ -16,8 +16,10 @@ async function direct(label, clientPath, url) {
     return true;
   } catch (e) {
     const code = e?.errorCode ?? e?.code ?? '';
-    let msg = e?.message ? String(e.message).split('\n')[0] : '';
-    msg = msg.replace(/postgresql:\/\/[^\s@]*@/g, 'postgresql://***@').replace(/postgresql:\/\/\S+/g, 'postgresql://***'); // redact creds
+    let msg = e?.message ? String(e.message).replace(/\n+/g, ' ').trim() : '';
+    // redact credentials + hostnames
+    msg = msg.replace(/postgresql:\/\/[^\s@]*@/g, 'postgresql://***@').replace(/postgresql:\/\/\S+/g, 'postgresql://***')
+      .replace(/\b[a-z0-9-]*\.supabase\.co\b/gi, '***').replace(/\b[a-z0-9-]*\.supabase\.com\b/gi, '***').replace(/\b[a-z0-9-]*pooler[a-z0-9.-]*\b/gi, '***');
     const keys = e && typeof e === 'object' ? Object.keys(e).join(',') : '';
     console.log(`FAIL ${label}: ${e?.constructor?.name ?? 'Error'}${code ? '[' + code + ']' : ''} ${msg || '(no message)'} keys=${keys}; port5432=${url.includes(':5432')}`);
     return false;

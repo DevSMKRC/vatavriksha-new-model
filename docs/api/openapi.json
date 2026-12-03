@@ -1,0 +1,31 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Vatavriksha (VVFT) API", "version": "0.1.0", "description": "Phase 1 UAM + Authentication. No secrets. Two Supabase projects. RBAC + RLS." },
+  "servers": [{ "url": "/api/v1" }],
+  "components": {
+    "securitySchemes": { "bearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT", "description": "Supabase access token; server verifies; never service-role." } },
+    "schemas": {
+      "Envelope": { "type": "object", "properties": { "ok": { "type": "boolean" }, "data": {}, "error": { "type": "object", "properties": { "code": { "type": "string" }, "message": { "type": "string" }, "details": {}, "requestId": { "type": "string" } } }, "meta": { "type": "object", "properties": { "requestId": { "type": "string" } } } } },
+      "Register": { "type": "object", "required": ["fullName", "email", "username", "password", "confirmPassword", "termsAccepted"], "properties": { "fullName": { "type": "string" }, "email": { "type": "string", "format": "email" }, "username": { "type": "string" }, "password": { "type": "string", "minLength": 12 }, "confirmPassword": { "type": "string" }, "mobileNumber": { "type": "string" }, "termsAccepted": { "type": "boolean", "enum": [true] } } },
+      "Login": { "type": "object", "required": ["identifier", "password"], "properties": { "identifier": { "type": "string", "description": "username OR email" }, "password": { "type": "string" } } },
+      "ForgotPassword": { "type": "object", "required": ["email"], "properties": { "email": { "type": "string", "format": "email" } } },
+      "ResetPassword": { "type": "object", "required": ["email", "token", "newPassword", "confirmPassword"], "properties": { "email": { "type": "string", "format": "email" }, "token": { "type": "string" }, "newPassword": { "type": "string", "minLength": 12 }, "confirmPassword": { "type": "string" } } },
+      "LoginResult": { "type": "object", "properties": { "accessToken": { "type": "string" }, "refreshToken": { "type": "string" }, "expiresAt": { "type": ["integer", "null"] }, "user": { "type": "object", "properties": { "userUuid": { "type": "string", "nullable": true }, "email": { "type": "string", "nullable": true } } }, "roles": { "type": "array", "items": { "type": "string", "enum": ["SUPER_ADMIN", "ADMIN", "SUPPORT", "USER"] } } } }
+    }
+  },
+  "paths": {
+    "/health": { "get": { "summary": "Liveness (not DB-backed)", "responses": { "200": { "description": "ok" } } } },
+    "/auth/register": { "post": { "summary": "Register (default USER; no admin assignment; no enumeration; email verification)", "requestBody": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Register" } } } }, "responses": { "201": { "description": "registered; check email to verify" }, "400": { "description": "VALIDATION_ERROR / REGISTRATION_FAILED" }, "429": { "description": "RATE_LIMITED" } } } },
+    "/auth/login": { "post": { "summary": "Login (username OR email + password; Supabase Auth; no enumeration; session mirror; RBAC roles)", "requestBody": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Login" } } } }, "responses": { "200": { "description": "tokens + safe user + roles", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LoginResult" } } } }, "401": { "description": "INVALID_CREDENTIALS" }, "429": { "description": "RATE_LIMITED" } } } },
+    "/auth/logout": { "post": { "summary": "Logout", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "loggedOut" }, "401": { "description": "UNAUTHENTICATED" } } } },
+    "/auth/forgot-password": { "post": { "summary": "Forgot password (generic; no enumeration)", "requestBody": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ForgotPassword" } } } }, "responses": { "200": { "description": "generic" }, "429": { "description": "RATE_LIMITED" } } } },
+    "/auth/reset-password": { "post": { "summary": "Reset password (revokes sessions; security event)", "requestBody": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ResetPassword" } } } }, "responses": { "200": { "description": "reset" }, "400": { "description": "RESET_FAILED" } } } },
+    "/me": { "get": { "summary": "Current safe profile + roles", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "profile + roles; no secrets/email-cross-module" }, "401": { "description": "UNAUTHENTICATED" } } } },
+    "/sessions": { "get": { "summary": "Own sessions (no token hash)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "sessions" } } } },
+    "/sessions/revoke": { "post": { "summary": "Revoke own sessions", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "revoked" } } } },
+    "/roles": { "get": { "summary": "Own roles", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "roles" } } } },
+    "/roles/master": { "get": { "summary": "Role master", "security": [{ "bearerAuth": [] }], "x-required-roles": ["SUPER_ADMIN", "ADMIN"], "responses": { "200": { "description": "roles" }, "403": { "description": "FORBIDDEN" } } } },
+    "/permissions": { "get": { "summary": "Permission master", "security": [{ "bearerAuth": [] }], "x-required-roles": ["SUPER_ADMIN", "ADMIN"], "responses": { "200": { "description": "permissions" }, "403": { "description": "FORBIDDEN" } } } },
+    "/users": { "get": { "summary": "Admin user listing (safe; no secrets)", "security": [{ "bearerAuth": [] }], "x-required-roles": ["SUPER_ADMIN", "ADMIN"], "responses": { "200": { "description": "users" }, "403": { "description": "FORBIDDEN" } } } }
+  }
+}

@@ -25,14 +25,18 @@ async function check(label, clientPath, databaseUrl) {
     // count applied migrations if table exists
     let migrations = null;
     try {
-      const rows = await prisma.$queryRawUnsafe('SELECT COUNT(*)::int AS n FROM _prisma_migrations');
+      const rows = await prisma.$queryRawUnsafe('SELECT COUNT(*)::int AS n FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL');
       migrations = rows?.[0]?.n ?? null;
     } catch { /* table not present yet */ }
     await prisma.$disconnect();
     console.log(`OK   ${label}: connected; applied migrations=${migrations ?? 'unknown'}`);
     return true;
   } catch (err) {
-    console.log(`FAIL ${label}: ${err?.message ? String(err.message).split('\n')[0] : 'unknown error'}`);
+    let msg = err?.message ? String(err.message).replace(/\n+/g, ' ').trim() : 'unknown error';
+    msg = msg.replace(/postgresql:\/\/[^\s@]*@/g, 'postgresql://***@').replace(/postgresql:\/\/\S+/g, 'postgresql://***')
+      .replace(/\b[a-z0-9-]*\.supabase\.co\b/gi, '***').replace(/\b[a-z0-9-]*\.supabase\.com\b/gi, '***').replace(/\b[a-z0-9-]*pooler[a-z0-9.-]*\b/gi, '***');
+    const code = err?.errorCode ?? err?.code ?? '';
+    console.log(`FAIL ${label}: ${err?.constructor?.name ?? 'Error'}${code ? '[' + code + ']' : ''} ${msg}`);
     return false;
   }
 }

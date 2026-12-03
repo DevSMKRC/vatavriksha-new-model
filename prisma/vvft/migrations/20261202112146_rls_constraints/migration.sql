@@ -1,4 +1,4 @@
-﻿-- =============================================================
+-- =============================================================
 -- VVFT raw-SQL migration: extensions, app role, RLS, append-only,
 -- symmetric no-dup, partial unique, CHECK, updated_at. PRD §16 §17 §21 §27. ADR-002.
 -- Runs after ..._init. Not editing applied migrations.

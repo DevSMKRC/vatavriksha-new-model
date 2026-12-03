@@ -1,0 +1,93 @@
+// VVFT person/member management. Normalized `person_master`+`person_profile`+`person_name_registry`. 
+// PRD: canonical; no invented; unknown=null; preserve originals; retention=archive/MERGED + audit; NO hard delete.
+// Family-group/resource-level + RBAC + RLS. No secrets. `vvft_app`. NOT UAM. (user-created family data + approval handled in approvals.)
+import { vvftDb } from '../../db/prisma';
+import type { PersonInput } from './persons.schemas';
+
+export class HttpError extends Error { constructor(public status: number, public code: string, message: string) { super(message); } }
+
+function normalizeName(s: string) { return s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+
+export async function createMember(userUuid: string, input: PersonInput) {
+  // create canonical person; user-created relationships/submissions go through approval (approvals). No admin self-approval here.
+  const person = await vvftDb.personMaster.create({
+    data: {
+      createdByUserUuid: userUuid,
+      recordStatus: 'ACTIVE',
+      profile: {
+        create: {
+          displayName: input.displayName ?? input.primaryName?.originalName ?? null,
+          genderCode: input.genderCode ?? null,
+          dateOfBirth: input.dateOfBirth ? new Date(input.dateOfBirth) : null,
+          dobPrecision: input.dobPrecision ?? null,
+          dateOfDeath: input.dateOfDeath ? new Date(input.dateOfDeath) : null,
+          dodPrecision: input.dodPrecision ?? null,
+          email: input.email ?? null,
+          phone: input.phone ?? null,
+          profileData: { schema_version: 1, notes: input.notes ?? null },
+        },
+      },
+      ...(input.primaryName ? { names: { create: { originalName: input.primaryName.originalName, normalizedName: input.primaryName.normalizedName ?? normalizeName(input.primaryName.originalName), givenName: input.primaryName.givenName ?? null, middleName: input.primaryName.middleName ?? null, familyName: input.primaryName.familyName ?? null, languageCode: input.primaryName.languageCode ?? null, scriptCode: input.primaryName.scriptCode ?? null, phoneticCode: input.primaryName.phoneticCode ?? null, nameType: input.primaryName.nameType ?? null, isPrimary: true } } } : {}),
+    },
+    include: { profile: true, names: true },
+  });
+  await vvftDb.vvftAuditLog.create({ data: { actorUserUuid: userUuid, action: 'CREATE', module: 'persons', entityType: 'person_master', entityUuid: person.personUuid, resultStatus: 'SUCCESS' } });
+  return safePerson(person);
+}
+
+export async function getMember(personUuid: string) {
+  const p = await vvftDb.personMaster.findUnique({ where: { personUuid }, include: { profile: true, names: true, masterDataMapping: true } });
+  if (!p || p.recordStatus === 'DELETED') throw new HttpError(404, 'NOT_FOUND', 'Member not found');
+  return safePerson(p);
+}
+
+export async function listMembers(userUuid: string, opts: { take?: number; cursor?: string; familyGroupId?: number | null }) {
+  // family-group scope + resource-level isolation + RBAC + RLS; admin RBAC checked in controller. pagination.
+  const take = Math.min(opts.take ?? 50, 100);
+  let familyFilter: Record<string, unknown> = {};
+  if (opts.familyGroupId != null) {
+    const isMember = await vvftDb.familyGroupMember.findFirst({ where: { familyGroupId: opts.familyGroupId, userUuid } }); // family-group isolation
+    if (!isMember) throw new HttpError(403, 'FORBIDDEN', 'Not a member of this family group');
+    familyFilter = { familyGroupMemberships: { some: { familyGroupId: opts.familyGroupId } } };
+  }
+  const rows = await vvftDb.personMaster.findMany({
+    where: { recordStatus: 'ACTIVE', ...familyFilter },
+    include: { profile: true, names: true }, take, orderBy: { personId: 'asc' },
+    ...(opts.cursor ? { cursor: { personUuid: opts.cursor }, skip: 1 } : {}),
+  });
+  return rows.map(safePerson);
+}
+
+export async function updateMember(userUuid: string, personUuid: string, input: Partial<PersonInput>) {
+  const existing = await vvftDb.personMaster.findUnique({ where: { personUuid } });
+  if (!existing || existing.recordStatus === 'DELETED') throw new HttpError(404, 'NOT_FOUND', 'Member not found');
+  const p = await vvftDb.personMaster.update({
+    where: { personUuid },
+    data: { profile: { update: { displayName: input.displayName, genderCode: input.genderCode, dateOfBirth: input.dateOfBirth === null ? null : input.dateOfBirth ? new Date(input.dateOfBirth) : undefined, dateOfDeath: input.dateOfDeath === null ? null : input.dateOfDeath ? new Date(input.dateOfDeath) : undefined, email: input.email, phone: input.phone } } },
+    include: { profile: true, names: true },
+  });
+  await vvftDb.vvftAuditLog.create({ data: { actorUserUuid: userUuid, action: 'UPDATE', module: 'persons', entityType: 'person_master', entityUuid: p.personUuid, resultStatus: 'SUCCESS' } });
+  return safePerson(p);
+}
+
+// retention: archive (no hard delete); audit. merge -> record_status MERGED + merged_into + identity_merge_audit (admin only; see duplicate-detection).
+export async function archiveMember(userUuid: string, personUuid: string) {
+  const existing = await vvftDb.personMaster.findUnique({ where: { personUuid } });
+  if (!existing) throw new HttpError(404, 'NOT_FOUND', 'Member not found');
+  await vvftDb.personMaster.update({ where: { personUuid }, data: { recordStatus: 'INACTIVE' } });
+  await vvftDb.vvftAuditLog.create({ data: { actorUserUuid: userUuid, action: 'ARCHIVE', module: 'persons', entityType: 'person_master', entityUuid: personUuid, resultStatus: 'SUCCESS' } });
+  return { archived: true };
+}
+
+export async function searchMembers(q: string, take = 50) {
+  const term = q.trim(); const n = normalizeName(term);
+  const rows = await vvftDb.personNameRegistry.findMany({ where: { OR: [{ normalizedName: { contains: n, mode: 'insensitive' } }, { originalName: { contains: term, mode: 'insensitive' } }, { phoneticCode: { contains: n, mode: 'insensitive' } }], person: { recordStatus: 'ACTIVE' } }, include: { person: { include: { profile: true } } }, take: Math.min(take, 100) });
+  const seen = new Map<string, unknown>();
+  for (const r of rows) seen.set(r.person.personUuid, safePerson({ ...r.person, names: [r] }));
+  return [...seen.values()];
+}
+
+function safePerson(p: { personUuid: string; recordStatus: string; profile: unknown; names?: unknown; masterDataMapping?: unknown }) {
+  // no secrets; contact access-controlled at higher layer; originals preserved
+  return { personUuid: p.personUuid, recordStatus: p.recordStatus, profile: p.profile, names: p.names ?? [], masterDataMapping: (p as { masterDataMapping?: unknown }).masterDataMapping ?? [] };
+}

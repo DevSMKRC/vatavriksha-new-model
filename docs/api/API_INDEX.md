@@ -5,7 +5,14 @@ Domain modules per PRD §23. **No endpoints implemented yet.** Populate per-modu
 ---
 
 ## Status legend
-`NOT_STARTED` · `IN_PROGRESS` · `COMPLETED` · `NEEDS_REVIEW` · `DEPRECATED`. **All currently `NOT_STARTED`.**
+`NOT_STARTED` · `IN_PROGRESS` · `COMPLETED` · `NEEDS_REVIEW` · `DEPRECATED`. **Phase 1 (auth/uam) `IN_PROGRESS`; P0 VVFT `persons`/`relationships`/`approvals`/`family-tree` `IN_PROGRESS`; others `NOT_STARTED`.**
+
+P0 VVFT (authenticated; RBAC; RLS; no self-approval; approved-only; no hard delete):
+- `POST /api/v1/persons`, `GET /api/v1/persons`, `GET /api/v1/persons/search`, `GET /api/v1/persons/:uuid`, `PATCH /api/v1/persons/:uuid`, `POST /api/v1/persons/:uuid/archive`, `GET /api/v1/persons/admin/all`(SA/ADMIN)
+- `POST /api/v1/relationships`, `GET /api/v1/relationships/person/:uuid`
+- `GET /api/v1/approvals/pending`, `POST /api/v1/approvals/:uuid/approve`, `POST /api/v1/approvals/:uuid/reject` (SA/ADMIN)
+- `GET /api/v1/family-tree/:uuid`, `.../ancestors`, `.../descendants`, `.../siblings`, `.../spouses`
+- `POST /api/v1/auth/verify-email`, `GET /api/health` OpenAPI: `docs/api/openapi.json`.
 
 ## Proposed module route groups (PRD §23)
 

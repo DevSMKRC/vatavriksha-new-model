@@ -1,1 +1,1 @@
-{"root":["./src/app.test.tsx","./src/app.tsx","./src/main.tsx","./src/vite-env.d.ts"],"version":"5.9.3"}
+{"root":["./src/app.test.tsx","./src/app.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/components/protectedroute.tsx","./src/components/treeview.tsx","./src/lib/auth.tsx","./src/lib/supabase.ts","./src/pages/apppages.tsx","./src/pages/authpages.tsx","./src/pages/public.tsx","./src/services/api.ts"],"version":"5.9.3"}
