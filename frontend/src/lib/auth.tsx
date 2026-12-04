@@ -19,7 +19,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!session) { setRoles([]); return; }
     // roles from backend /me (server-side RBAC); not trusting client
-    fetch(`${import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3000/api/v1'}/me`, { headers: { Authorization: `Bearer ${session.access_token}` } })
+    fetch(`${import.meta.env.VITE_API_BASE_URL ?? '/api/v1'}/me`, { headers: { Authorization: `Bearer ${session.access_token}` } })
       .then((r) => r.json()).then((b) => setRoles(b?.data?.roles ?? [])).catch(() => setRoles([]));
   }, [session]);
 

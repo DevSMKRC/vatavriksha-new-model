@@ -1,7 +1,7 @@
-// Centralized API client. VITE_* non-secret only. Auth token from Supabase session (no secrets in browser beyond anon key + user token).
+﻿// Centralized API client. VITE_* non-secret only. Auth token from Supabase session (no secrets in browser beyond anon key + user token).
 import { supabase } from '../lib/supabase';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3000/api/v1';
+const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
 
 export class ApiError extends Error { constructor(public status: number, public code: string, message: string) { super(message); } }
 
@@ -23,3 +23,4 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
 }
 
 // no dummy production data; loading/error handled by callers (TanStack Query).
+

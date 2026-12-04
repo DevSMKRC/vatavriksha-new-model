@@ -37,3 +37,9 @@ Thumbs.db
 # Prisma generated clients (backend)
 backend/generated/
 
+
+# Backups / editor artifacts
+*.bak
+*.orig
+*.tmp
+
