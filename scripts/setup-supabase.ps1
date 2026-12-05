@@ -69,7 +69,7 @@ VVFT_APP_DB_PASSWORD=$vvftAppPass
 SESSION_SECRET=$(New-Secret 32)
 ENCRYPTION_KEY=$(New-Key)
 JOB_WORKER_SECRET=$(New-Secret 32)
-VERCEL_CRON_SECRET=$(New-Secret 32)
+APP_CRON_SECRET=$(New-Secret 32)
 "@
 
 Write-Output ""

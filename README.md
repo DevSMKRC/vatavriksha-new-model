@@ -90,7 +90,7 @@ See [`.env.example`](.env.example) (names only; **no secrets in repo**). Per-env
 - **VVFT:** `VVFT_SUPABASE_URL`,`VVFT_SUPABASE_ANON_KEY`,`VVFT_SUPABASE_SERVICE_ROLE_KEY`(server-only),`VVFT_DATABASE_URL`(pooled),`VVFT_DIRECT_URL`,`VVFT_STORAGE_BUCKET_*`.
 - **Encryption/session:** `ENCRYPTION_KEY`,`ENCRYPTION_KEY_VERSION`,`SESSION_SECRET`,`MFA_ISSUER`,`PASSWORD_MIN_LENGTH`,lockout.
 - **AI:** `AI_PROVIDER`,`AI_API_KEY`(server),`AI_MODEL`,`AI_BASE_URL`,`AI_MAX_INPUT_CHARS`,`AI_REQUEST_TIMEOUT_MS`.
-- **Jobs:** `JOB_WORKER_SECRET`,`VERCEL_CRON_SECRET`,`IMPORT_MAX_FILE_BYTES`,`IMPORT_MAX_ROWS`,`IMPORT_BATCH_SIZE`.
+- **Jobs:** `JOB_WORKER_SECRET`,`APP_CRON_SECRET`,`IMPORT_MAX_FILE_BYTES`,`IMPORT_MAX_ROWS`,`IMPORT_BATCH_SIZE`.
 - **Email/notifications:** `EMAIL_PROVIDER`,`EMAIL_API_KEY`(server),`EMAIL_FROM_ADDRESS`.
 - **Observability:** `LOG_LEVEL`,`REQUEST_ID_HEADER`,`VVFT_STANDALONE`,`PORT`.
 - **Frontend `VITE_*` (non-secret only):** `VITE_APP_NAME`,`VITE_API_BASE_URL`,`VITE_UAM_SUPABASE_URL`,`VITE_UAM_SUPABASE_ANON_KEY`. **No service-role key, DB URL, JWT secret, AI key in `VITE_*`.**
@@ -139,7 +139,7 @@ npm run format              # Prettier
 
 ## 11. Vercel deployment
 
-Connect repo; per-env env vars; **no secrets in browser**; `npm install`; `prisma generate`; build frontend (`tsc -b && vite build`); Prisma `migrate deploy` against `*_DIRECT_URL` in CI (not per request); **serverless API** `api/index.ts` re-exporting Express app (no permanent server); **async jobs** via recoverable mechanism (Vercel Cron → `JOB_WORKER_SECRET`/`VERCEL_CRON_SECRET`-protected processor or external queue; `import_job`/`notification_event` outbox; idempotent); `vercel.json`. Supabase: RLS, auth, storage, realtime, OAuth, MFA, backups. `docs/architecture/DEPLOYMENT_ARCHITECTURE.md`. **Final API structure + job mechanism = PRD §33 #15.**
+Connect repo; per-env env vars; **no secrets in browser**; `npm install`; `prisma generate`; build frontend (`tsc -b && vite build`); Prisma `migrate deploy` against `*_DIRECT_URL` in CI (not per request); **serverless API** `api/index.ts` re-exporting Express app (no permanent server); **async jobs** via recoverable mechanism (Vercel Cron → `JOB_WORKER_SECRET`/`APP_CRON_SECRET`-protected processor or external queue; `import_job`/`notification_event` outbox; idempotent); `vercel.json`. Supabase: RLS, auth, storage, realtime, OAuth, MFA, backups. `docs/architecture/DEPLOYMENT_ARCHITECTURE.md`. **Final API structure + job mechanism = PRD §33 #15.**
 
 ## 12. Testing instructions
 

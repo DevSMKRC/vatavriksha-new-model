@@ -24,7 +24,7 @@ Vercel + two Supabase projects + Prisma. PRD §5.2, §26, §31. Status: baseline
 **VVFT:** `VVFT_SUPABASE_URL`, `VVFT_SUPABASE_ANON_KEY`, `VVFT_SUPABASE_SERVICE_ROLE_KEY`(server), `VVFT_DATABASE_URL`(pooled), `VVFT_DIRECT_URL`, `VVFT_STORAGE_BUCKET_*`.
 **Encryption:** `ENCRYPTION_KEY`, `ENCRYPTION_KEY_VERSION`, `SESSION_SECRET`, `MFA_ISSUER`.
 **AI:** `AI_PROVIDER`, `AI_API_KEY`(server), `AI_MODEL`, `AI_BASE_URL`, `AI_MAX_INPUT_CHARS`, `AI_REQUEST_TIMEOUT_MS`.
-**Jobs:** `JOB_WORKER_SECRET`, `VERCEL_CRON_SECRET`, `IMPORT_MAX_FILE_BYTES`, `IMPORT_MAX_ROWS`, `IMPORT_BATCH_SIZE`.
+**Jobs:** `JOB_WORKER_SECRET`, `APP_CRON_SECRET`, `IMPORT_MAX_FILE_BYTES`, `IMPORT_MAX_ROWS`, `IMPORT_BATCH_SIZE`.
 **Notifications:** `EMAIL_PROVIDER`, `EMAIL_API_KEY`(server), `EMAIL_FROM_ADDRESS`.
 **Frontend:** `VITE_APP_NAME`, `VITE_API_BASE_URL`, `VITE_UAM_SUPABASE_URL`, `VITE_UAM_SUPABASE_ANON_KEY`(anon only).
 
@@ -57,6 +57,6 @@ See [MIGRATION_GUIDELINES.md](../database/MIGRATION_GUIDELINES.md). Independent 
 1. Connect repo; set env per environment; disable secret exposure to client.
 2. Build frontend + backend functions; Prisma generate; output API entry.
 3. `prisma migrate deploy` against `*_DIRECT_URL` in CI (not per request).
-4. Configure crons for outbox + import processors (`VERCEL_CRON_SECRET`).
+4. Configure crons for outbox + import processors (`APP_CRON_SECRET`).
 5. Supabase: RLS, auth, storage, realtime, OAuth, MFA, backups.
 6. Smoke + security tests; verify no secrets in bundle.

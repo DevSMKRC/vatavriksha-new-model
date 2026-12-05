@@ -47,7 +47,7 @@ Auth, MFA, messaging, imports, sensitive endpoints. `429`. Lockout/throttle.
 Audit where applicable (server-side); request id; sensitive reads; no secrets/message content. See `docs/architecture/SECURITY_ARCHITECTURE.md`.
 
 ## Async jobs
-Long-running imports → `import_job`; return `202` + job id; poll job status; not indefinite. Outbox events. Protected processor (`JOB_WORKER_SECRET`/`VERCEL_CRON_SECRET`).
+Long-running imports → `import_job`; return `202` + job id; poll job status; not indefinite. Outbox events. Protected processor (`JOB_WORKER_SECRET`/`APP_CRON_SECRET`).
 
 ## Masking & privacy
 Messaging APIs expose only masked alias; **no email/phone/login id/auth**. No unauthorized notifications/messages. Signed URLs + authz for storage.

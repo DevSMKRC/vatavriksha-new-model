@@ -35,7 +35,7 @@ const EnvSchema = z.object({
 
   // Async jobs (PRD §24 / §33 #15)
   JOB_WORKER_SECRET: optionalString,
-  VERCEL_CRON_SECRET: optionalString,
+  APP_CRON_SECRET: optionalString,
 });
 
 export type Env = z.infer<typeof EnvSchema>;

@@ -25,7 +25,7 @@ pwsh scripts/setup-supabase.ps1 -OrgId lovovcktwctymehywqgc -Region ap-south-1 -
 pwsh scripts/setup-supabase.ps1 -SkipCreate
 ```
 
-> **Mumbai `ap-south-1` is supported** (`supabase projects create --region` choice). Org `SMKRCVVFT` id `lovovcktwctymehywqgc`. Script validates region, verifies CLI auth (doesn't blindly `supabase login`), **checks org for existing `vvft-uam`/`vvft-family-tree` (no duplicates)**, **no `--size`/`--high-availability`**, no `--yes` project-create bypass, **requires explicit `-ConfirmCreate` before creating any paid resource / irreversible change**, no secrets echoed, `SUPABASE_ACCESS_TOKEN` not written. Uses `npx supabase projects create ... --org-id --region ap-south-1 --db-password`. Writes generated app-role + `SESSION_SECRET`/`ENCRYPTION_KEY`/`JOB_WORKER_SECRET`/`VERCEL_CRON_SECRET` to local `.env`. **Not fully tested against your account.** Keys/URLs fetched explicitly after; migrations/roles/verify are explicit steps (not auto-run by this script).
+> **Mumbai `ap-south-1` is supported** (`supabase projects create --region` choice). Org `SMKRCVVFT` id `lovovcktwctymehywqgc`. Script validates region, verifies CLI auth (doesn't blindly `supabase login`), **checks org for existing `vvft-uam`/`vvft-family-tree` (no duplicates)**, **no `--size`/`--high-availability`**, no `--yes` project-create bypass, **requires explicit `-ConfirmCreate` before creating any paid resource / irreversible change**, no secrets echoed, `SUPABASE_ACCESS_TOKEN` not written. Uses `npx supabase projects create ... --org-id --region ap-south-1 --db-password`. Writes generated app-role + `SESSION_SECRET`/`ENCRYPTION_KEY`/`JOB_WORKER_SECRET`/`APP_CRON_SECRET` to local `.env`. **Not fully tested against your account.** Keys/URLs fetched explicitly after; migrations/roles/verify are explicit steps (not auto-run by this script).
 
 Then complete `.env` (below) + run migrations + roles + verify (below). **If CLI project creation fails, use Option B.**
 
@@ -112,7 +112,7 @@ Then set runtime `UAM_DATABASE_URL`/`VVFT_DATABASE_URL` to `uam_app`/`vvft_app` 
 - **UAM Auth:** enable email verification; password policy; **Google OAuth** (Google Cloud creds + authorized redirects dev/prod); **TOTP MFA** (Supabase Auth MFA); site URL + redirects. 
 - **Storage:** private buckets `evidence-private`, `imports-private`, `messaging-attachments-private`; signed URLs; no public. 
 - **Realtime:** messaging authorized; participant-only. 
-- `ENCRYPTION_KEY`,`SESSION_SECRET`,`MFA_ISSUER`,`JOB_WORKER_SECRET`,`VERCEL_CRON_SECRET` set (some generated). 
+- `ENCRYPTION_KEY`,`SESSION_SECRET`,`MFA_ISSUER`,`JOB_WORKER_SECRET`,`APP_CRON_SECRET` set (some generated). 
 
 ## 6. Verify
 
