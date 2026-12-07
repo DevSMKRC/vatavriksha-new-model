@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
+import { API_BASE } from '../services/api';
 
 interface AuthState { session: Session | null; loading: boolean; roles: string[]; signOut: () => Promise<void>; }
 const Ctx = createContext<AuthState>({ session: null, loading: true, roles: [], signOut: async () => {} });
@@ -19,7 +20,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!session) { setRoles([]); return; }
     // roles from backend /me (server-side RBAC); not trusting client
-    fetch(`${import.meta.env.VITE_API_BASE_URL ?? '/api/v1'}/me`, { headers: { Authorization: `Bearer ${session.access_token}` } })
+    fetch(`${API_BASE}/me`, { headers: { Authorization: `Bearer ${session.access_token}` } })
       .then((r) => r.json()).then((b) => setRoles(b?.data?.roles ?? [])).catch(() => setRoles([]));
   }, [session]);
 

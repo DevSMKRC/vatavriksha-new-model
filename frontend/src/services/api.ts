@@ -1,7 +1,15 @@
 ﻿// Centralized API client. VITE_* non-secret only. Auth token from Supabase session (no secrets in browser beyond anon key + user token).
 import { supabase } from '../lib/supabase';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
+// Deployment-independent API base. Same-origin `/api/v1` on Vercel; Vite proxy in local dev. NO hardcoded localhost in production.
+const rawApiBase = (import.meta.env.VITE_API_BASE_URL ?? '').trim();
+function resolveApiBase(): string {
+  if (!rawApiBase) return '/api/v1';
+  // In production, never call a local backend; use same-origin Vercel serverless.
+  if (import.meta.env.PROD && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(rawApiBase)) return '/api/v1';
+  return rawApiBase.replace(/\/+$/, '');
+}
+export const API_BASE = resolveApiBase();
 
 export class ApiError extends Error { constructor(public status: number, public code: string, message: string) { super(message); } }
 
