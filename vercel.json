@@ -5,6 +5,7 @@
   "buildCommand": "npm run prisma:uam:generate && npm run prisma:vvft:generate && npm run build -w frontend",
   "outputDirectory": "frontend/dist",
   "rewrites": [
+    { "source": "/api/:path*", "destination": "/api/[...path]" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }
