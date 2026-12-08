@@ -1,6 +1,6 @@
 ﻿import { describe, it, expect } from 'vitest';
-import { createApp } from './app';
-import { errorHandler, notFound } from './middleware/errorHandler';
+import { createApp } from './app.js';
+import { errorHandler, notFound } from './middleware/errorHandler.js';
 import type { Request, Response } from 'express';
 
 interface CapturedRes {

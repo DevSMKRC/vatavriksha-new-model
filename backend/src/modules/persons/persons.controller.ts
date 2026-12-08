@@ -1,7 +1,7 @@
 import type { Request, Response, NextFunction } from 'express';
-import { PersonSchema } from './persons.schemas';
-import * as svc from './persons.service';
-import { HttpError } from './persons.service';
+import { PersonSchema } from './persons.schemas.js';
+import * as svc from './persons.service.js';
+import { HttpError } from './persons.service.js';
 
 function rid(req: Request) { return (req as Request & { requestId?: string }).requestId; }
 const uid = (req: Request) => req.auth!.userUuid;

@@ -1,8 +1,8 @@
 ﻿// VVFT canonical relationships. Symmetric ordering + no-reverse-dup + no-self + no BIOLOGICAL spouse. 
 // Canonical `relationship_registry` only VERIFIED for approved tree; user-created relationships -> `relationship_assertion` + `user_submission` pending -> admin approval (approvals). NO self-approval. NO hard delete. preserve history/originals.
-import { vvftDb } from '../../db/prisma';
-import type { RelationshipInput } from './relationships.schemas';
-import type { RelationshipType, RelationshipCategory } from '../../../generated/vvft-client';
+import { vvftDb } from '../../db/prisma.js';
+import type { RelationshipInput } from './relationships.schemas.js';
+import type { RelationshipType, RelationshipCategory } from '../../../generated/vvft-client/index.js';
 
 export class HttpError extends Error { constructor(public status: number, public code: string, message: string) { super(message); } }
 
@@ -13,7 +13,7 @@ export async function submitRelationship(userUuid: string, input: RelationshipIn
   const from = await idOf(input.fromPersonUuid); const to = await idOf(input.toPersonUuid);
   if (from == null || to == null) throw new HttpError(404, 'NOT_FOUND', 'Person not found');
   // resource-level authorization: user must have access to the source person; not public; RLS still applies. No self-approval.
-  const { canAccessPerson } = await import('../persons/persons.service');
+  const { canAccessPerson } = await import('../persons/persons.service.js');
   if (!(await canAccessPerson(userUuid, input.fromPersonUuid))) throw new HttpError(403, 'FORBIDDEN', 'No access to source member');
   const submission = await vvftDb.userSubmission.create({
     data: { submitterUserUuid: userUuid, submissionType: 'RELATIONSHIP', submissionStatus: 'SUBMITTED', personId: from, originalPayload: { fromPersonUuid: input.fromPersonUuid, toPersonUuid: input.toPersonUuid, relationshipType: input.relationshipType, relationshipCategory: input.relationshipCategory, relationshipDetails: (input.relationshipDetails ?? {}) as object, validFrom: input.validFrom ?? null, validTo: input.validTo ?? null } as object, proposedChanges: {}, source: 'MANUAL' },

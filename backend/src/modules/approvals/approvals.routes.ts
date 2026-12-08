@@ -1,8 +1,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import * as svc from './approvals.service';
-import { requireAuth, requireRole } from '../../middleware/authenticate';
-import type { PlatformRoleCode } from '../../../generated/uam-client';
+import * as svc from './approvals.service.js';
+import { requireAuth, requireRole } from '../../middleware/authenticate.js';
+import type { PlatformRoleCode } from '../../../generated/uam-client/index.js';
 
 export const approvalsRouter = Router();
 function rid(req: import('express').Request) { return (req as import('express').Request & { requestId?: string }).requestId; }

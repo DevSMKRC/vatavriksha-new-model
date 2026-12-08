@@ -1,6 +1,6 @@
 // UAM identity + RBAC service. Separate DB (uam-client). No cross-DB. No secrets returned. Server-side.
-import { uamDb } from '../db/prisma';
-import type { PlatformRoleCode } from '../../generated/uam-client';
+import { uamDb } from '../db/prisma.js';
+import type { PlatformRoleCode } from '../../generated/uam-client/index.js';
 
 export const USER_ROLE: PlatformRoleCode = 'USER';
 

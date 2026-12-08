@@ -1,8 +1,8 @@
 // Authentication middleware: verify Supabase access token; load roles. No secrets. No client-trusted identity.
 import type { Request, Response, NextFunction } from 'express';
-import { verifyAccessToken } from '../lib/supabaseUam';
-import { getRoles } from '../services/uamService';
-import type { PlatformRoleCode } from '../../generated/uam-client';
+import { verifyAccessToken } from '../lib/supabaseUam.js';
+import { getRoles } from '../services/uamService.js';
+import type { PlatformRoleCode } from '../../generated/uam-client/index.js';
 
 export interface AuthContext { userUuid: string; email: string | null; roles: PlatformRoleCode[]; requestId?: string; }
 

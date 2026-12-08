@@ -1,8 +1,8 @@
 ﻿// VVFT person/member management. Normalized `person_master`+`person_profile`+`person_name_registry`. 
 // PRD: canonical; no invented; unknown=null; preserve originals; retention=archive/MERGED + audit; NO hard delete.
 // Family-group/resource-level + RBAC + RLS. No secrets. `vvft_app`. NOT UAM. (user-created family data + approval handled in approvals.)
-import { vvftDb } from '../../db/prisma';
-import type { PersonInput } from './persons.schemas';
+import { vvftDb } from '../../db/prisma.js';
+import type { PersonInput } from './persons.schemas.js';
 
 export class HttpError extends Error { constructor(public status: number, public code: string, message: string) { super(message); } }
 

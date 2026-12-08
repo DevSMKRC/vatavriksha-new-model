@@ -1,13 +1,13 @@
 import express, { type Express, type Request, type Response } from 'express';
 import './config/env'; // loads .env + validates server-side config (no secrets printed)
-import { requestId } from './middleware/requestId';
-import { errorHandler, notFound } from './middleware/errorHandler';
-import { authRouter } from './modules/auth/auth.routes';
-import { uamRouter, usersRouter } from './modules/uam/uam.routes';
-import { personsRouter } from './modules/persons/persons.routes';
-import { relationshipsRouter } from './modules/relationships/relationships.routes';
-import { approvalsRouter } from './modules/approvals/approvals.routes';
-import { familyTreeRouter } from './modules/family-tree/family-tree.routes';
+import { requestId } from './middleware/requestId.js';
+import { errorHandler, notFound } from './middleware/errorHandler.js';
+import { authRouter } from './modules/auth/auth.routes.js';
+import { uamRouter, usersRouter } from './modules/uam/uam.routes.js';
+import { personsRouter } from './modules/persons/persons.routes.js';
+import { relationshipsRouter } from './modules/relationships/relationships.routes.js';
+import { approvalsRouter } from './modules/approvals/approvals.routes.js';
+import { familyTreeRouter } from './modules/family-tree/family-tree.routes.js';
 
 // Express-compatible, Vercel-serverless-compatible app (PRD §5.3 §5.4).
 // Does NOT require a permanently running server; exported for serverless mounting.

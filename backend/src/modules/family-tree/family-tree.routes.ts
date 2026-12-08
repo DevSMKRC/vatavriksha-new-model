@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import * as svc from './family-tree.service';
-import { requireAuth } from '../../middleware/authenticate';
+import * as svc from './family-tree.service.js';
+import { requireAuth } from '../../middleware/authenticate.js';
 
 export const familyTreeRouter = Router();
 familyTreeRouter.use(requireAuth); // no public pending/private; `authorize(canAccessPerson)` in service + RBAC + RLS. Approved-only canonical. Bounded. No UUID obscurity.

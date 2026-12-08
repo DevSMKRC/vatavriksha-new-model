@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { applyCanonicalPersonUpdate } from '../persons/persons.service';
+import { applyCanonicalPersonUpdate } from '../persons/persons.service.js';
 
 function tx(over: { changes?: unknown[]; current?: unknown } = {}) {
   return {

@@ -1,7 +1,7 @@
 import type { Request, Response, NextFunction } from 'express';
-import { RegisterSchema, LoginSchema, ForgotPasswordSchema, ResetPasswordSchema } from './auth.schemas';
-import * as auth from './auth.service';
-import { HttpError } from './auth.service';
+import { RegisterSchema, LoginSchema, ForgotPasswordSchema, ResetPasswordSchema } from './auth.schemas.js';
+import * as auth from './auth.service.js';
+import { HttpError } from './auth.service.js';
 
 function reqId(req: Request) { return (req as Request & { requestId?: string }).requestId; }
 

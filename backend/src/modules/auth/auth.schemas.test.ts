@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { RegisterSchema, LoginSchema } from './auth.schemas';
+import { RegisterSchema, LoginSchema } from './auth.schemas.js';
 
 const valid = { fullName: 'Ravi Kumar', email: 'Ravi@Example.com', username: 'ravi.k', password: 'Sup3rSecret!234', confirmPassword: 'Sup3rSecret!234', termsAccepted: true as const };
 

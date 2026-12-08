@@ -21,7 +21,7 @@ vi.mock('../../db/prisma', () => ({ vvftDb: {
   familyGroupMember: { findFirst: h.familyGroupMemberFindFirst },
 } }));
 
-import { createMember, canAccessPerson, applyCanonicalPerson, updateMember, archiveMember } from './persons.service';
+import { createMember, canAccessPerson, applyCanonicalPerson, updateMember, archiveMember } from './persons.service.js';
 
 describe('approval integrity: no canonical bypass (PRD section 14)', () => {
   beforeEach(() => vi.clearAllMocks());

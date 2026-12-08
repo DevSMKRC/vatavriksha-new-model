@@ -30,7 +30,7 @@ vi.mock('../../services/uamService', () => ({
 
 vi.mock('../../db/prisma', () => ({ uamDb: { userProfile: { findUnique: h.findUnique }, userSession: { create: h.sessionCreate } } }));
 
-import { register, login, logout, forgotPassword } from './auth.service';
+import { register, login, logout, forgotPassword } from './auth.service.js';
 
 describe('auth.service (mocked Supabase; no real provider test)', () => {
   beforeEach(() => vi.clearAllMocks());

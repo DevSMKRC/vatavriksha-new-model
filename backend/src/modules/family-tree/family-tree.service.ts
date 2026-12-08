@@ -1,9 +1,9 @@
 // Family-tree retrieval. PRD §22. Approved-only canonical (VERIFIED). Bounded traversal + pagination. No unauthorized pending. 
 // NOT modeling only father_id/mother_id; uses relationship_registry. person ids BigInt. 
 // Priority 1: EVERY operation checks `canAccessPerson` (owner OR family_group_member). No UUID-obscurity reliance. RLS still applies. `requireAuth` in routes. approved-only + ACTIVE.
-import { vvftDb } from '../../db/prisma';
-import type { RelationshipType } from '../../../generated/vvft-client';
-import { canAccessPerson } from '../persons/persons.service';
+import { vvftDb } from '../../db/prisma.js';
+import type { RelationshipType } from '../../../generated/vvft-client/index.js';
+import { canAccessPerson } from '../persons/persons.service.js';
 
 export class HttpError extends Error { constructor(public status: number, public code: string, message: string) { super(message); } }
 

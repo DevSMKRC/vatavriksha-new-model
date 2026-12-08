@@ -9,7 +9,7 @@ const h = vi.hoisted(() => ({
 vi.mock('../../db/prisma', () => ({ vvftDb: { personMaster: { findUnique: h.findUnique }, relationshipRegistry: { findMany: h.findMany } } }));
 vi.mock('../persons/persons.service', () => ({ canAccessPerson: h.canAccessPerson }));
 
-import { familyTree, ancestors, descendants, siblings, spouses } from './family-tree.service';
+import { familyTree, ancestors, descendants, siblings, spouses } from './family-tree.service.js';
 
 const UUID = '11111111-1111-1111-1111-111111111111';
 

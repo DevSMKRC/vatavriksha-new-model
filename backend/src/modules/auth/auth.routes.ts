@@ -1,10 +1,10 @@
 import { Router } from 'express';
-import * as c from './auth.controller';
-import { requireAuth } from '../../middleware/authenticate';
-import { authRateLimit } from '../../middleware/rateLimit';
-import { VerifyEmailSchema } from './verify.schemas';
-import { getSupabaseUam } from '../../lib/supabaseUam';
-import { markEmailVerified } from '../../services/uamService';
+import * as c from './auth.controller.js';
+import { requireAuth } from '../../middleware/authenticate.js';
+import { authRateLimit } from '../../middleware/rateLimit.js';
+import { VerifyEmailSchema } from './verify.schemas.js';
+import { getSupabaseUam } from '../../lib/supabaseUam.js';
+import { markEmailVerified } from '../../services/uamService.js';
 
 export const authRouter = Router();
 

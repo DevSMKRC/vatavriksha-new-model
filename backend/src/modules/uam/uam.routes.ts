@@ -1,7 +1,7 @@
 import { Router } from 'express';
-import { requireAuth, requireRole } from '../../middleware/authenticate';
-import { uamDb } from '../../db/prisma';
-import { getSafeProfile, getRoles } from '../../services/uamService';
+import { requireAuth, requireRole } from '../../middleware/authenticate.js';
+import { uamDb } from '../../db/prisma.js';
+import { getSafeProfile, getRoles } from '../../services/uamService.js';
 
 export const uamRouter = Router();
 

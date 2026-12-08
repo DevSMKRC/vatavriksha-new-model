@@ -3,8 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('../../db/prisma', () => ({ vvftDb: { userSubmission: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn(), update: vi.fn() }, submissionReview: { create: vi.fn() }, submissionStatusHistory: { create: vi.fn() }, relationshipAssertion: { updateMany: vi.fn(), create: vi.fn() }, vvftAuditLog: { create: vi.fn() }, notificationEvent: { create: vi.fn() }, personMaster: { findUnique: vi.fn() }, relationshipRegistry: { findFirst: vi.fn(async () => null), create: vi.fn(async () => ({ relationshipUuid: 'r' })), update: vi.fn() }, $transaction: vi.fn(async (fn: (tx: unknown) => unknown) => { const tx = {}; return fn(tx); }) } }));
 
 // simpler: test pure rule via rejectSubmission + approveSubmission with mocked tx
-import { approveSubmission, rejectSubmission } from './approvals.service';
-import { vvftDb } from '../../db/prisma';
+import { approveSubmission, rejectSubmission } from './approvals.service.js';
+import { vvftDb } from '../../db/prisma.js';
 
 describe('approval integrity (PRD §14)', () => {
   beforeEach(() => vi.clearAllMocks());

@@ -1,7 +1,7 @@
 // Auth service. Supabase Auth authoritative (UAM). Server-side. No secrets to client. No cross-DB. No claiming untested.
-import { getSupabaseUam } from '../../lib/supabaseUam';
-import * as uam from '../../services/uamService';
-import type { RegisterInput, LoginInput } from './auth.schemas';
+import { getSupabaseUam } from '../../lib/supabaseUam.js';
+import * as uam from '../../services/uamService.js';
+import type { RegisterInput, LoginInput } from './auth.schemas.js';
 
 export class HttpError extends Error { constructor(public status: number, public code: string, message: string, public details: unknown = []) { super(message); } }
 
@@ -45,7 +45,7 @@ export async function login(input: LoginInput, requestId?: string, ipAddress?: s
     userUuid = await uam.findUserUuidByUsername(email);
     if (!userUuid) { await uam.logLogin(null, 'USERNAME_PASSWORD', 'FAILURE', 'unknown', ipAddress, userAgent); throw new HttpError(401, 'INVALID_CREDENTIALS', 'Invalid credentials'); }
     // resolve email server-side from UAM profile (not exposed to client); need actual email for Supabase Auth
-    const profile = userUuid ? await (await import('../../db/prisma')).uamDb.userProfile.findUnique({ where: { userUuid } }) : null;
+    const profile = userUuid ? await (await import('../../db/prisma.js')).uamDb.userProfile.findUnique({ where: { userUuid } }) : null;
     email = profile?.email ?? email;
   }
 
@@ -58,7 +58,7 @@ export async function login(input: LoginInput, requestId?: string, ipAddress?: s
   const uuid = data.user.id;
   // record a mirrored session in UAM.user_sessions (token HASHED, never stored/returned in clear)
   try {
-    const { uamDb } = await import('../../db/prisma');
+    const { uamDb } = await import('../../db/prisma.js');
     const { createHash } = await import('node:crypto');
     const tokenHash = createHash('sha256').update(data.session.access_token).digest('hex');
     await uamDb.userSession.create({ data: { userUuid: uuid, sessionTokenHash: tokenHash, ipAddress: ipAddress ?? null, userAgent: userAgent ?? null, expiresAt: data.session.expires_at ? new Date(data.session.expires_at * 1000) : null, lastSeenAt: new Date() } });

@@ -2,8 +2,8 @@
 // Separate generated clients for UAM and VVFT; separate DBs; pooling; least privilege.
 // NOT used to bypass Supabase RLS or app authorization. Migrations are NOT run per request.
 // Generated separate clients emitted by `prisma generate` into backend/generated/* (gitignored).
-import { PrismaClient as UamPrismaClient } from '../../generated/uam-client';
-import { PrismaClient as VvftPrismaClient } from '../../generated/vvft-client';
+import { PrismaClient as UamPrismaClient } from '../../generated/uam-client/index.js';
+import { PrismaClient as VvftPrismaClient } from '../../generated/vvft-client/index.js';
 
 // Kept isolated so only this module imports generated clients.
 const globalForPrisma = globalThis as unknown as {

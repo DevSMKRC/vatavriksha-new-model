@@ -1,7 +1,7 @@
 // Approval workflow. PRD §14. No self-approval. Only SUPER_ADMIN/ADMIN. Transactional. Conflicts not silently overwritten. Events post-commit. Rejected kept. 
-import { vvftDb } from '../../db/prisma';
-import { applyCanonical } from '../relationships/relationships.service';
-import type { PlatformRoleCode } from '../../../generated/uam-client';
+import { vvftDb } from '../../db/prisma.js';
+import { applyCanonical } from '../relationships/relationships.service.js';
+import type { PlatformRoleCode } from '../../../generated/uam-client/index.js';
 
 export class HttpError extends Error { constructor(public status: number, public code: string, message: string) { super(message); } }
 
@@ -27,12 +27,12 @@ export async function approveSubmission(submissionUuid: string, reviewerUuid: st
     let appliedUuid: string | null = null;
     // PERSON submission -> create canonical person_master (no self-approval; admin only)
     if (fresh.submissionType === 'PERSON') {
-      const { applyCanonicalPerson } = await import('../persons/persons.service');
+      const { applyCanonicalPerson } = await import('../persons/persons.service.js');
       appliedUuid = await applyCanonicalPerson(tx as typeof vvftDb, { userUuid: fresh.submitterUserUuid, originalPayload: (fresh.originalPayload ?? {}) as Record<string, unknown> });
     }
     // PERSON_UPDATE submission -> apply proposed profile fields transactionally; canonical preserved until now; rejected preserves; no silent overwrite.
     if (fresh.submissionType === 'PERSON_UPDATE') {
-      const { applyCanonicalPersonUpdate } = await import('../persons/persons.service');
+      const { applyCanonicalPersonUpdate } = await import('../persons/persons.service.js');
       const personUuid = String(((fresh.originalPayload ?? {}) as Record<string, unknown>).personUuid ?? '');
       appliedUuid = await applyCanonicalPersonUpdate(tx as typeof vvftDb, { personUuid, proposedChanges: (fresh.proposedChanges ?? {}) as Record<string, unknown>, submissionId: fresh.submissionId });
     }

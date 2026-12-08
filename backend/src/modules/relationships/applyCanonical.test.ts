@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { applyCanonical } from './relationships.service';
+import { applyCanonical } from './relationships.service.js';
 
 function tx(overrides: { findFirst?: unknown } = {}) {
   return {

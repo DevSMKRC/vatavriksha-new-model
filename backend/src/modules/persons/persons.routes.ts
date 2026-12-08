@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import * as c from './persons.controller';
-import { requireAuth, requireRole } from '../../middleware/authenticate';
+import * as c from './persons.controller.js';
+import { requireAuth, requireRole } from '../../middleware/authenticate.js';
 
 export const personsRouter = Router();
 personsRouter.use(requireAuth); // authenticated; RBAC + family-group scope + RLS in service/DB. No public.

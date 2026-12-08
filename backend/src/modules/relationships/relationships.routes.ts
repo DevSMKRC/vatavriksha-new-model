@@ -1,7 +1,7 @@
 import { Router } from 'express';
-import { RelationshipSchema } from './relationships.schemas';
-import * as svc from './relationships.service';
-import { requireAuth } from '../../middleware/authenticate';
+import { RelationshipSchema } from './relationships.schemas.js';
+import * as svc from './relationships.service.js';
+import { requireAuth } from '../../middleware/authenticate.js';
 
 export const relationshipsRouter = Router();
 relationshipsRouter.use(requireAuth); // no public; RBAC + RLS + scope in service. No self-approval. No hard delete.

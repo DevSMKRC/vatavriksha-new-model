@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { requireRole, requireAuth } from './authenticate';
+import { requireRole, requireAuth } from './authenticate.js';
 import type { Request, Response, NextFunction } from 'express';
 
 vi.mock('../lib/supabaseUam', () => ({ verifyAccessToken: vi.fn() }));
