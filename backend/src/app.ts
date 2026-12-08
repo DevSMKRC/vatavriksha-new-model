@@ -1,5 +1,5 @@
 import express, { type Express, type Request, type Response } from 'express';
-import './config/env'; // loads .env + validates server-side config (no secrets printed)
+import './config/env.js'; // loads .env + validates server-side config (no secrets printed)
 import { requestId } from './middleware/requestId.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 import { authRouter } from './modules/auth/auth.routes.js';
