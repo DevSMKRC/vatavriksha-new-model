@@ -6,7 +6,7 @@ from unittest.mock import patch
 from contextlib import redirect_stdout
 import io
 from types import SimpleNamespace
-from readonly_inspection import targets, Refused, query, expected_models, safe_catalog, tls_diagnostics, main
+from readonly_inspection import targets, Refused, query, expected_models, safe_catalog, tls_diagnostics, main, app_role_disposition, APP_ROLE_SQL
 
 
 def environment():
@@ -133,6 +133,40 @@ class TlsDiagnosticsTests(unittest.TestCase):
         self.assertNotIn('CANARY', text)
         self.assertNotIn('SYNTHETIC_ONLY', text)
         self.assertNotIn('postgresql://', text)
+
+
+class ExistingRoleTests(unittest.TestCase):
+    def safe_role(self):
+        return {'readOnly': True, 'exists': True, 'loginEnabled': True, 'publicSchemaUsage': True}
+
+    def test_missing_role_not_inferred_from_runtime_connection(self):
+        self.assertEqual(app_role_disposition({'readOnly': True, 'exists': False}), 'APP_ROLE_MISSING')
+
+    def test_safe_login_is_candidate_not_authenticated_or_policy_approved(self):
+        self.assertEqual(app_role_disposition(self.safe_role()), 'EXISTING_LOGIN_CANDIDATE_NOT_AUTHENTICATED')
+
+    def test_nologin_is_not_permission_to_modify_role(self):
+        self.assertEqual(app_role_disposition({**self.safe_role(), 'loginEnabled': False}), 'NOLOGIN_ROLE_REQUIRES_APPROVED_LOGIN_CONFIGURATION')
+
+    def test_each_unsafe_attribute_blocks_candidate(self):
+        for key in ('superuser', 'bypassRls', 'createRole', 'createDatabase', 'replication', 'hasInheritedRoleMemberships', 'ownsOrInheritsPublicTableOwner', 'publicSchemaCreate', 'ownsOrInheritsPrivateHelperSchema'):
+            with self.subTest(key=key):
+                self.assertEqual(app_role_disposition({**self.safe_role(), key: True}), 'UNSAFE_OR_UNREVIEWED_ROLE_ATTRIBUTES')
+
+    def test_membership_incoming_count_does_not_invert_inheritance(self):
+        role = {**self.safe_role(), 'rolesThatInheritThisAppRoleCount': 1, 'hasInheritedRoleMemberships': False}
+        self.assertEqual(app_role_disposition(role), 'EXISTING_LOGIN_CANDIDATE_NOT_AUTHENTICATED')
+
+    def test_missing_schema_usage_and_incomplete_inspection(self):
+        self.assertEqual(app_role_disposition({**self.safe_role(), 'publicSchemaUsage': False}), 'SCHEMA_USAGE_REVIEW_REQUIRED')
+        self.assertEqual(app_role_disposition({'readOnly': False}), 'INSPECTION_INCOMPLETE')
+
+    def test_catalog_query_does_not_read_role_passwords_or_modify_roles(self):
+        sql = APP_ROLE_SQL.lower()
+        for disallowed in ('pg_authid', 'rolpassword', 'alter role', 'create role', 'grant ', 'set role'):
+            self.assertNotIn(disallowed, sql)
+        self.assertIn('m.member=r.oid', sql)
+        self.assertIn('m.roleid=r.oid', sql)
 
 
 if __name__ == '__main__':
