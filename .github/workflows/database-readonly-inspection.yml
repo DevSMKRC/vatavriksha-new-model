@@ -1,1 +1,51 @@
+name: Database read-only inspection
+
+# No push, pull_request, schedule, deployment or migration trigger.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_read_only:
+        description: 'I verified both existing project refs and authorize metadata-only read-only queries'
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: database-readonly-inspection
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    if: ${{ inputs.confirm_read_only == true }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    # Configure this environment and its allowed branches/reviewers BEFORE running.
+    environment: database-inspection
+    steps:
+      - name: Check out reviewed source without persisted credentials
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Run offline safety tests (no database credentials)
+        run: python3 -m unittest discover -s scripts -p 'readonly_inspection_test.py' -v
+      - name: Install PostgreSQL client (no database credentials)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+      - name: Inspect existing UAM and VVFT (no application imports or writes)
+        env:
+          INSPECTION_APPROVED: 'yes'
+          UAM_EXPECTED_PROJECT_REF: ${{ vars.UAM_EXPECTED_PROJECT_REF }}
+          VVFT_EXPECTED_PROJECT_REF: ${{ vars.VVFT_EXPECTED_PROJECT_REF }}
+          UAM_DATABASE_URL: ${{ secrets.UAM_DATABASE_URL }}
+          UAM_DIRECT_URL: ${{ secrets.UAM_DIRECT_URL }}
+          VVFT_DATABASE_URL: ${{ secrets.VVFT_DATABASE_URL }}
+          VVFT_DIRECT_URL: ${{ secrets.VVFT_DIRECT_URL }}
+        run: |
+          set +x
+          umask 077
+          python3 scripts/readonly_inspection.py
 
