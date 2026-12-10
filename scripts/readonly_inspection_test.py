@@ -2,8 +2,11 @@
 import json
 import subprocess
 import unittest
+from unittest.mock import patch
+from contextlib import redirect_stdout
+import io
 from types import SimpleNamespace
-from readonly_inspection import targets, Refused, query, expected_models, safe_catalog
+from readonly_inspection import targets, Refused, query, expected_models, safe_catalog, tls_diagnostics, main
 
 
 def environment():
@@ -85,6 +88,51 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(result['broadApplicationPolicies'], 1)
         self.assertEqual(result['unrecognizedMigrationEntries'], 1)
         self.assertTrue(all(x == 'PENDING' for x in result['localMigrationStatus'].values()))
+
+
+class TlsDiagnosticsTests(unittest.TestCase):
+    def test_all_variables_reported_without_input_values(self):
+        e = environment()
+        e['UAM_DIRECT_URL'] = e['UAM_DIRECT_URL'].replace('?sslmode=require', '')
+        report = tls_diagnostics(e)
+        self.assertEqual(report['UAM_DIRECT_URL'], 'MISSING_SSLMODE')
+        self.assertEqual(report['UAM_DATABASE_URL'], 'TLS_PARAMETER_OK')
+        self.assertEqual(len(report), 4)
+        self.assertNotIn('SYNTHETIC_ONLY', json.dumps(report))
+        self.assertNotIn('postgresql://', json.dumps(report))
+
+    def test_distinguishes_mistakes_without_echoing_mode_or_other_parameters(self):
+        base = environment()['UAM_DIRECT_URL'].split('?')[0]
+        for suffix, status in [('', 'MISSING_SSLMODE'), ('?sslmode=', 'BLANK_SSLMODE'), ('?sslmode=require&sslmode=require', 'DUPLICATE_SSLMODE'), ('?sslmode=disable', 'UNSUPPORTED_SSLMODE'), ('?sslmode=PRIVATE_CANARY', 'UNSUPPORTED_SSLMODE'), ('?sslmode=require', 'TLS_PARAMETER_OK'), ('?sslmode=verify-full', 'TLS_PARAMETER_OK'), ('?sslmode=verify-ca', 'TLS_PARAMETER_OK')]:
+            with self.subTest(expected=status):
+                e = environment()
+                e['UAM_DIRECT_URL'] = base + suffix
+                result = tls_diagnostics(e)
+                self.assertEqual(result['UAM_DIRECT_URL'], status)
+                self.assertNotIn('CANARY', json.dumps(result))
+
+    def test_blank_duplicate_and_quoted_inputs_refused_before_sql(self):
+        for raw in ['', ' ' + environment()['UAM_DIRECT_URL'], chr(34) + environment()['UAM_DIRECT_URL'] + chr(34), environment()['UAM_DIRECT_URL'] + '&sslmode=require']:
+            e = environment()
+            e['UAM_DIRECT_URL'] = raw
+            with self.assertRaises(Refused) as error:
+                targets(e)
+            self.assertNotIn('SYNTHETIC_ONLY', str(error.exception))
+            self.assertIsNotNone(error.exception.diagnostics)
+
+    def test_main_reports_only_safe_names_statuses_and_never_queries_on_preflight_failure(self):
+        e = environment()
+        e['VVFT_DIRECT_URL'] = e['VVFT_DIRECT_URL'].replace('sslmode=require', 'sslmode=PRIVATE_CANARY')
+        out = io.StringIO()
+        with patch.dict('os.environ', e, clear=True), patch('readonly_inspection.query') as sql, redirect_stdout(out):
+            self.assertEqual(main(), 2)
+            sql.assert_not_called()
+        text = out.getvalue()
+        result = json.loads(text)
+        self.assertEqual(result['variables']['VVFT_DIRECT_URL'], 'UNSUPPORTED_SSLMODE')
+        self.assertNotIn('CANARY', text)
+        self.assertNotIn('SYNTHETIC_ONLY', text)
+        self.assertNotIn('postgresql://', text)
 
 
 if __name__ == '__main__':

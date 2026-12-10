@@ -1,4 +1,7 @@
 # One-time GitHub Actions read-only database inspection
+
+> **TLS diagnostic update:** failed preflight now reports all four fixed variable NAMES with safe statuses (TLS_PARAMETER_OK, MISSING_SSLMODE, BLANK_SSLMODE, DUPLICATE_SSLMODE, UNSUPPORTED_SSLMODE, MISSING_INPUT, SURROUNDING_WHITESPACE_OR_QUOTES, MALFORMED_URL). No values/modes/passwords/URLs are printed. Only flagged environment secrets need review; a TLS_PARAMETER_OK result does not validate credentials or connectivity. Still fails before SQL on any invalid input; no automatic TLS downgrade or URL rewrite. Start a NEW manual run on the updated branch after review/merge; re-running an older commit uses the old helper. Both new and old workflow use the same saved environment secrets. Existing checkout Node warning is unrelated and workflow YAML is intentionally unchanged.
+
 > **Publication limitation:** Vercel Agent cannot create/update `.github/workflows/*` with its GitHub publishing token. This PR contains helpers/tests/docs ONLY. The tested workflow YAML is supplied separately as a download; repository owner must add `.github/workflows/database-readonly-inspection.yml` manually after reviewed helper publication. Do not alter app installation permissions; they cannot fix this token restriction. No workflow or database test has run. Main publication may trigger the existing unchanged-app Vercel deployment; no migration is part of this PR.
 
 
