@@ -111,6 +111,7 @@ RUNTIME_SQL = """
 SELECT json_build_object(
  'readOnly',current_setting('transaction_read_only')='on',
  'currentSchemaPublic',current_schema()='public',
+ 'runtimeUsesExpectedAppRole',current_user='__EXPECTED_APP_ROLE__',
  'roleSuperuser',(SELECT rolsuper FROM pg_roles WHERE rolname=current_user),
  'roleBypassRls',(SELECT rolbypassrls FROM pg_roles WHERE rolname=current_user),
  'ownsPublicTables',EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p') AND pg_has_role(current_user,c.relowner,'MEMBER')),
@@ -118,6 +119,44 @@ SELECT json_build_object(
  'publicSchemaCreate',has_schema_privilege(current_user,'public','CREATE')
 );
 """
+APP_ROLE_SQL = """
+SELECT json_build_object(
+ 'readOnly',current_setting('transaction_read_only')='on',
+ 'exists',r.oid IS NOT NULL,
+ 'loginEnabled',r.rolcanlogin,
+ 'superuser',r.rolsuper,
+ 'bypassRls',r.rolbypassrls,
+ 'createRole',r.rolcreaterole,
+ 'createDatabase',r.rolcreatedb,
+ 'replication',r.rolreplication,
+ 'hasInheritedRoleMemberships',EXISTS(SELECT 1 FROM pg_auth_members m WHERE m.member=r.oid),
+ 'ownsOrInheritsPublicTableOwner',EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p') AND pg_has_role(r.oid,c.relowner,'MEMBER')),
+ 'publicSchemaCreate',CASE WHEN r.oid IS NULL THEN NULL ELSE has_schema_privilege(r.oid,'public','CREATE') END,
+ 'publicSchemaUsage',CASE WHEN r.oid IS NULL THEN NULL ELSE has_schema_privilege(r.oid,'public','USAGE') END,
+ 'ownsOrInheritsPrivateHelperSchema',EXISTS(SELECT 1 FROM pg_namespace n WHERE n.nspname='app_private' AND pg_has_role(r.oid,n.nspowner,'MEMBER')),
+ 'publicTableSelectCount',(SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p') AND CASE WHEN r.oid IS NULL THEN false ELSE has_table_privilege(r.oid,c.oid,'SELECT') END),
+ 'rolesThatInheritThisAppRoleCount',(SELECT count(*) FROM pg_auth_members m WHERE m.roleid=r.oid),
+ 'inspectionConnectionIsThisAppRole',current_user='__EXPECTED_APP_ROLE__'
+) FROM (SELECT 1) seed LEFT JOIN pg_roles r ON r.rolname='__EXPECTED_APP_ROLE__';
+"""
+
+
+def app_role_disposition(role):
+    """Catalog attributes only; no password, login attempt or behavioral-policy assertion."""
+    if not role.get('readOnly'):
+        return 'INSPECTION_INCOMPLETE'
+    if not role.get('exists'):
+        return 'APP_ROLE_MISSING'
+    risk = ('superuser', 'bypassRls', 'createRole', 'createDatabase', 'replication',
+            'hasInheritedRoleMemberships', 'ownsOrInheritsPublicTableOwner',
+            'publicSchemaCreate', 'ownsOrInheritsPrivateHelperSchema')
+    if any(role.get(key) for key in risk):
+        return 'UNSAFE_OR_UNREVIEWED_ROLE_ATTRIBUTES'
+    if not role.get('publicSchemaUsage'):
+        return 'SCHEMA_USAGE_REVIEW_REQUIRED'
+    return 'EXISTING_LOGIN_CANDIDATE_NOT_AUTHENTICATED' if role.get('loginEnabled') else 'NOLOGIN_ROLE_REQUIRES_APPROVED_LOGIN_CONFIGURATION'
+
+
 CATALOG_SQL = """
 SELECT json_build_object(
  'readOnly',current_setting('transaction_read_only')='on',
@@ -211,6 +250,8 @@ def main():
         report['databases'][kind.upper()] = item
         try:
             item['runtime'] = query(config[kind.upper() + '_DATABASE_URL'], RUNTIME_SQL.replace('__EXPECTED_APP_ROLE__', kind + '_app'))
+            item['appRole'] = query(config[kind.upper() + '_DIRECT_URL'], APP_ROLE_SQL.replace('__EXPECTED_APP_ROLE__', kind + '_app'))
+            item['appRoleDisposition'] = app_role_disposition(item['appRole'])
             catalog = query(config[kind.upper() + '_DIRECT_URL'], CATALOG_SQL)
             history = query(config[kind.upper() + '_DIRECT_URL'], HISTORY_SQL) if catalog.get('historyPresent') else []
             item['catalog'] = safe_catalog(kind, catalog, history, expected_models(kind))
