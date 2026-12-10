@@ -42,6 +42,7 @@ Server-side verify; RBAC SA/ADMIN/SUPPORT/USER; **no UI-only; no service-role to
 | Date | Changed files | Description | Migration | API change | Breaking |
 |---|---|---|---|---|---|
 | 2026-12-03 | auth.*, authenticate, rateLimit, supabaseUam, uamService, app | Phase 1 auth + RBAC | none | `/api/v1/auth/*`,`/me`,`/sessions`,`/roles`,`/permissions`,`/users` | no |
+| 2026-12-08 | auth.registration.test, auth.service.test | Regression coverage for `POST /api/v1/auth/register`, invalid input, verification flow, unknown API 404s, health; no production change | none | no | no |
 
 ## 14. Current Implementation Status
 `IN_PROGRESS` (backend Phase-1 tested; frontend + TOTP/Google + real-provider verification pending)

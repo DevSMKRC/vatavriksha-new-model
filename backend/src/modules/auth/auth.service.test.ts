@@ -50,6 +50,24 @@ describe('auth.service (mocked Supabase; no real provider test)', () => {
     await expect(register({ fullName: 'X', email: 'ravi@example.com', username: 'ravi2', password: 'Sup3rSecret!234', confirmPassword: 'Sup3rSecret!234', termsAccepted: true })).rejects.toMatchObject({ code: 'REGISTRATION_FAILED' });
   });
 
+  it('register: uses Supabase signUp verification flow without bypassing verification', async () => {
+    h.signUp.mockResolvedValue({ data: { user: { id: 'uid' } }, error: null });
+    const res = await register({ fullName: 'Ravi', email: 'ravi@example.com', username: 'ravi', password: 'Sup3rSecret!234', confirmPassword: 'Sup3rSecret!234', termsAccepted: true });
+
+    expect(h.signUp).toHaveBeenCalledTimes(1);
+    expect(h.signUp).toHaveBeenCalledWith({
+      email: 'ravi@example.com',
+      password: 'Sup3rSecret!234',
+      options: {
+        emailRedirectTo: process.env.APP_URL ? `${process.env.APP_URL}/verify-email` : undefined,
+        data: { full_name: 'Ravi', username: 'ravi' },
+      },
+    });
+    expect(h.verifyOtp).not.toHaveBeenCalled();
+    expect(res.emailVerificationRequired).toBe(true);
+    expect(JSON.stringify(res)).not.toMatch(/access_token|refresh_token|session/i);
+  });
+
   it('login success returns access token + safe user + roles; no service-role/secret', async () => {
     h.signInWithPassword.mockResolvedValue({ data: { user: { id: 'uid', email: 'ravi@example.com' }, session: { access_token: 'AT', refresh_token: 'RT', expires_at: 1 } }, error: null });
     const res = await login({ identifier: 'ravi@example.com', password: 'Sup3rSecret!234' });
