@@ -16,7 +16,38 @@ KEYS = ('UAM_DATABASE_URL', 'UAM_DIRECT_URL', 'VVFT_DATABASE_URL', 'VVFT_DIRECT_
 
 
 class Refused(Exception):
-    pass
+    def __init__(self, code, diagnostics=None):
+        super().__init__(code)
+        self.diagnostics = diagnostics
+
+
+def tls_diagnostics(environment):
+    """Fixed names and enumerated statuses ONLY; never export input or query values."""
+    report = {}
+    for key in KEYS:
+        raw = environment.get(key, '')
+        if not raw:
+            status = 'MISSING_INPUT'
+        elif raw != raw.strip() or raw[:1] in (chr(34), chr(39)) or raw[-1:] in (chr(34), chr(39)):
+            status = 'SURROUNDING_WHITESPACE_OR_QUOTES'
+        else:
+            try:
+                parsed = urlsplit(raw)
+                modes = parse_qs(parsed.query, keep_blank_values=True).get('sslmode', [])
+                if not modes:
+                    status = 'MISSING_SSLMODE'
+                elif len(modes) != 1:
+                    status = 'DUPLICATE_SSLMODE'
+                elif not modes[0]:
+                    status = 'BLANK_SSLMODE'
+                elif modes[0] not in ('require', 'verify-ca', 'verify-full'):
+                    status = 'UNSUPPORTED_SSLMODE'
+                else:
+                    status = 'TLS_PARAMETER_OK'
+            except ValueError:
+                status = 'MALFORMED_URL'
+        report[key] = status
+    return report
 
 
 def targets(environment):
@@ -25,6 +56,9 @@ def targets(environment):
     refs = [environment.get(k + '_EXPECTED_PROJECT_REF', '') for k in ('UAM', 'VVFT')]
     if any(not re.fullmatch(r'[a-z0-9]{6,64}', ref) for ref in refs) or refs[0] == refs[1]:
         raise Refused('DISTINCT_VERIFIED_PROJECT_REFS_REQUIRED')
+    diagnostics = tls_diagnostics(environment)
+    if any(status != 'TLS_PARAMETER_OK' for status in diagnostics.values()):
+        raise Refused('CONNECTION_INPUT_PREFLIGHT_FAILED', diagnostics)
     result = {}
     for key in KEYS:
         raw = environment.get(key, '')
@@ -161,7 +195,16 @@ def main():
     try:
         config = targets(os.environ)
     except Refused as e:
-        print(json.dumps({'status': 'REFUSED', 'code': str(e)}))
+        result = {'status': 'REFUSED', 'code': str(e)}
+        if e.diagnostics is not None:
+            result['variables'] = e.diagnostics
+            result['nextAction'] = 'Update only flagged GitHub database-inspection environment secrets; retain full URL and one explicit supported TLS parameter. Never share values.'
+        output = json.dumps(result, indent=2)
+        print(output)
+        summary = os.environ.get('GITHUB_STEP_SUMMARY')
+        if summary:
+            with open(summary, 'a', encoding='utf8') as f:
+                f.write('## Read-only inspection preflight (no database queried)\n```json\n' + output + '\n```\n')
         return 2
     for kind in ('uam', 'vvft'):
         item = {'targetRefMatch': True, 'independentProjectRefsConfirmedByConfiguration': True}
