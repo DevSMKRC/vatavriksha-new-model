@@ -43,3 +43,6 @@ Scoped stats; unread; no leakage; separation from admin.
 
 ## 14. Current Implementation Status
 `NOT_STARTED`
+
+## UI-01 frontend release slice — consolidated PRD§§7/8/25.4
+Public/information/auth responsive presentation and shared sidebar dashboard implemented without backend/schema/provider changes. Actual files and unmet consolidated requirements/tests/preview limits: docs/implementation/FRONTEND_REFRESH.md. UI uses existing API routes, no fake counts/records/contact/message actions. Admin link follows existing roles; backend remains security boundary. Login setSession error now blocks false redirect. Dashboard query keys partition recent-member cache by user ID; component test. New Branch isolates all prior unpublished security migrations/work from this UI PR. No production data/role/Auth/env modification or full-product completion claim.

@@ -1,0 +1,27 @@
+# UI-01 — Existing React frontend refresh
+
+## Source and scope
+Source: full supplied `Vatavriksha_Consolidated_PRD_v1.1.md` (1404 lines) read; file name1.1 but document header says1.0. Original v2.1 remains business baseline. New limits in§§4.1/4.2 (2 Super Admins,10 configurable Admins) are product additions, not implemented by a visual refresh; exact enforcement/configurability rules need later review. Do not call those roles complete.
+
+Implements visual/navigation slices of consolidated§§8.1/8.2/8.4/25.4 and public account presentation§7/acceptance30.1. Existing main3cc561f checkout isolated from the reconciled security/SH/RH/CH/SC/LR work: NONE of that backend/schema/app lifecycle code is included in this frontend-only release. Original dirty source remains preserved. No new project, Next.js, database/schema/migration/env/role/Auth/provider changes. Existing same Vercel project/repo and API routes retained.
+
+## What changes
+- Responsive public website layout with shared brand, working public navigation/mobile menu/skip link/footer, original decorative banyan SVG (explicit illustration, no fake people/metrics or remote tracking/assets).
+- Designed homepage, About, Features, How it works, Heritage and Help/contact pages. No fake contact submission; existing account-help routes used, unavailable contact delivery clearly stated. Features explicitly disclose unfinished AI/import/evidence/messages/notifications/MFA/expanded admin.
+- Forest/ivory/sage/gold CSS system (provisional design direction delegated in request, not a declared final brand), serif hierarchy, accessible focus, high-contrast buttons, responsive breakpoints, reduced-motion handling, no external font/CDN/dependency additions.
+- Existing registration/login/forgot/reset/verify form presentation with real label/autoComplete, desktop illustration panel/mobile brand. API/body/provider contract unchanged. Login now checks existing supabase.setSession error before redirecting rather than falsely treating failed provider session as success; tested with mocked provider/API, not live acceptance. No OAuth/MFA fake controls or auth bypass.
+- Existing application screens reuse responsive sidebar/header/navigation; Admin/SA review link conditional on existing roles, no Support escalation. Existing private API routes remain security boundary, UI hiding not permission enforcement. No fake bell/unread count or disabled control pretending functionality exists.
+- Existing dashboard redesigned with real returned member list, no invented total/counts/activity, empty/error/retry states, add-member/tree/search shortcuts; recent-member query key includes account ID to avoid reuse across users. Current main backend auth/query scope gaps are NOT fixed by this CSS release and remain known; do not claim private-data safety from UI tests.
+
+## Files
+frontend/src/components/Brand.tsx; layouts/PublicLayout.tsx and ApplicationShell.tsx; pages/Public.tsx/AuthPages.tsx/AppPages.tsx; index.css; App.test.tsx; pages/FrontendRefresh.test.tsx and DashboardRefresh.test.tsx. New docs/implementation/FRONTEND_REFRESH.md and auth/user-dashboard contexts updated. No dependency/schema/backend/Vercel-config files changed. Earlier working source not discarded or overwritten.
+
+## Tests / preview
+25 frontend tests (1 existing +20 page/layout/auth +4 real query-client dashboard cases) cover routes/menu/role visibility, labels/no admin registration, incomplete-feature disclosure/no fake contact, session establishment errors, actual returned data/empty/error/retry, account-cache partition. Backend54 prior unit/mocked HTTP tests rerun unchanged. Builds and API TS/lint must pass before publication; final actual result recorded after checks. No production database credentials used in tests; no registration/account/role/bootstrap/data write performed.
+
+Preview browser: signed-out public/info/auth navigation reachable. Do not submit production-backed preview forms, create accounts or infer independent Preview database isolation. Private screens require authorized application test account not present; unit/component coverage only, NOT live user/Admin workflow acceptance. Missing frontend provider Preview vars are a preexisting configuration caveat; no env mutation done. Same-origin API behavior retained. Preview verification recorded in PR once actual commit READY.
+
+## Not included / release gate
+This is NOT all consolidated PRD frontend or full product completion. Missing full spouse/parent guided capture, privacy-safe groups, imported data/AI/evidence, MFA/OAuth, user/role/support administration, notifications/messages/discovery/reports and new account limits require backed APIs/security/workflows and further increments. No fabricated datasets or success states. Master Data/submission-history/security screens in preserved hardening tree are NOT suddenly available in production through this UI-only PR.
+
+Independent database blocker persists: latest role login inspection rejected passwords; configured GitHub/Vercel env equivalence unknown, real restricted-role/provider/RLS compatibility not established. No policy migration or backend hardening can deploy under guise of UI refresh. A public frontend-only release can be assessed separately with unchanged API, but must not advertise a finished/secure whole platform. No production promotion claim before approved scope, Ready status and actual evidence.
