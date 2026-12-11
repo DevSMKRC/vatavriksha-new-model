@@ -1,5 +1,11 @@
 # One-time GitHub Actions read-only database inspection
 
+## Connection failures: fixed categories, not raw logs
+After URL preflight, failures now report a fixed `code` plus `failedStep` (runtime role, existing-role catalog, schema catalog or migration history). Captured psql stderr is inspected only in memory, never printed/stored/attached. Authentication, pooler tenant/user, non-login/missing role, DNS/network/refusal/timeout, TLS, connection-limit, startup-parameter, permission and read-only-query failures are distinguished where recognizable. Unknown failures retain generic code; categories are evidence of the reported driver error, NOT proof of a root cause beyond that message. No username/host/password/SQL snippet is exported. Do not assume an authentication failure authorizes password reset: use existing role credentials securely or obtain separate production-role-change approval. Tenant/user failures require checking the provider connection format, not a migration. No SQL/grants/runtime configuration/workflow changes in this update.
+
+23 offline guard/output tests (including private error canaries/stage labels) pass. Start a NEW manual workflow on updated main after merging, rather than rerunning an old source SHA. Existing current runtime issue still unresolved until a real successful restricted login occurs; prior successful metadata inspection used privileged credentials. No production database operations performed by this change.
+
+
 ## Existing application-role preflight (next manual run)
 Successful read-only inspection established connectivity and expected table/column presence; it did NOT clear runtime privileges. The configured GitHub runtime connections reported bypass-RLS/table-owner/schema-CREATE and no usage of expected app role. This describes GitHub secrets, NOT automatically Vercel values. Do not deploy source requiring scoped roles or change usernames blindly.
 

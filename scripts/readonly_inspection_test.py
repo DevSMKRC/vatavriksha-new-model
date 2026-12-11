@@ -6,7 +6,7 @@ from unittest.mock import patch
 from contextlib import redirect_stdout
 import io
 from types import SimpleNamespace
-from readonly_inspection import targets, Refused, query, expected_models, safe_catalog, tls_diagnostics, main, app_role_disposition, APP_ROLE_SQL
+from readonly_inspection import targets, Refused, query, expected_models, safe_catalog, tls_diagnostics, main, app_role_disposition, APP_ROLE_SQL, connection_failure_category
 
 
 def environment():
@@ -167,6 +167,69 @@ class ExistingRoleTests(unittest.TestCase):
             self.assertNotIn(disallowed, sql)
         self.assertIn('m.member=r.oid', sql)
         self.assertIn('m.roleid=r.oid', sql)
+
+
+class ConnectionCategoryTests(unittest.TestCase):
+    def test_known_failures_are_fixed_codes_only(self):
+        cases = [
+            ('FATAL: password authentication failed for user "USER_CANARY"', 'PASSWORD_AUTHENTICATION_FAILED'),
+            ('FATAL: Tenant or user not found SECRET_CANARY', 'POOLER_TENANT_OR_USER_NOT_FOUND'),
+            ('role "USER_CANARY" is not permitted to log in', 'DATABASE_LOGIN_NOT_PERMITTED'),
+            ('role "USER_CANARY" does not exist', 'DATABASE_ROLE_NOT_FOUND'),
+            ('permission denied for table SECRET_CANARY', 'READ_PERMISSION_DENIED'),
+            ('could not translate host name "HOST_CANARY"', 'DNS_RESOLUTION_FAILED'),
+            ('HOST_CANARY: Network is unreachable', 'NETWORK_UNREACHABLE'),
+            ('HOST_CANARY: Connection refused', 'CONNECTION_REFUSED'),
+            ('HOST_CANARY: timeout expired', 'CONNECTION_TIMEOUT'),
+            ('SSL error: certificate verify failed PRIVATE_CANARY', 'TLS_CERTIFICATE_VERIFICATION_FAILED'),
+            ('SSL error: PRIVATE_CANARY', 'TLS_CONNECTION_FAILED'),
+            ('too many connections PRIVATE_CANARY', 'CONNECTION_LIMIT_REACHED'),
+            ('canceling statement due to statement timeout', 'READ_ONLY_QUERY_TIMEOUT'),
+            ('cannot INSERT in a read-only transaction', 'READ_ONLY_SQL_REJECTED'),
+            ('unsupported startup parameter PRIVATE_CANARY', 'DATABASE_PARAMETER_REJECTED'),
+            ('UNKNOWN_PRIVATE_CANARY', 'CONNECTION_OR_READ_ONLY_QUERY_FAILED'),
+        ]
+        for raw, expected in cases:
+            with self.subTest(expected=expected):
+                result = connection_failure_category(raw)
+                self.assertEqual(result, expected)
+                self.assertNotIn('CANARY', result)
+
+    def test_query_never_returns_authentication_error_text(self):
+        def runner(*args, **kwargs):
+            return SimpleNamespace(returncode=2, stdout='', stderr='password authentication failed for user "USER_CANARY" password=PASSWORD_CANARY')
+        with self.assertRaises(Refused) as error:
+            query({}, 'SELECT 1;', runner)
+        self.assertEqual(str(error.exception), 'PASSWORD_AUTHENTICATION_FAILED')
+
+    def test_main_reports_failed_stage_but_no_raw_connection_details(self):
+        output = io.StringIO()
+        with patch.dict('os.environ', environment(), clear=True), patch('readonly_inspection.query', side_effect=Refused('PASSWORD_AUTHENTICATION_FAILED')), redirect_stdout(output):
+            self.assertEqual(main(), 1)
+        report = json.loads(output.getvalue())
+        for database in report['databases'].values():
+            self.assertEqual(database['failedStep'], 'RUNTIME_ROLE_CHECK')
+            self.assertEqual(database['code'], 'PASSWORD_AUTHENTICATION_FAILED')
+        self.assertNotIn('SYNTHETIC_ONLY', output.getvalue())
+        self.assertNotIn('postgresql://', output.getvalue())
+
+
+class LaterStageTests(unittest.TestCase):
+    def test_direct_role_inspection_failure_distinguished_from_runtime_login(self):
+        output = io.StringIO()
+        results = [{'readOnly': True}, Refused('READ_PERMISSION_DENIED'), {'readOnly': True}, Refused('READ_PERMISSION_DENIED')]
+        with patch.dict('os.environ', environment(), clear=True), patch('readonly_inspection.query', side_effect=results), redirect_stdout(output):
+            self.assertEqual(main(), 1)
+        for result in json.loads(output.getvalue())['databases'].values():
+            self.assertEqual(result['failedStep'], 'EXISTING_APP_ROLE_CATALOG')
+            self.assertEqual(result['runtime'], {'readOnly': True})
+
+    def test_unknown_errors_do_not_export_any_driver_text(self):
+        def runner(*args, **kwargs):
+            return SimpleNamespace(returncode=1, stdout='PRIVATE_STDOUT_CANARY', stderr='PRIVATE_STDERR_CANARY postgresql://private')
+        with self.assertRaises(Refused) as error:
+            query({}, 'SELECT 1;', runner)
+        self.assertEqual(str(error.exception), 'CONNECTION_OR_READ_ONLY_QUERY_FAILED')
 
 
 if __name__ == '__main__':

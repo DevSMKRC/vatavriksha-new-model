@@ -91,6 +91,34 @@ def targets(environment):
     return result
 
 
+
+def connection_failure_category(stderr):
+    """Examine captured stderr in memory; emit ONLY fixed categories, never a substring."""
+    message = (stderr or '').lower()
+    checks = (
+        ('PASSWORD_AUTHENTICATION_FAILED', ('password authentication failed', 'wrong password')),
+        ('POOLER_TENANT_OR_USER_NOT_FOUND', ('tenant or user not found',)),
+        ('DATABASE_LOGIN_NOT_PERMITTED', ('not permitted to log in', 'cannot login', 'cannot log in')),
+        ('DATABASE_ROLE_NOT_FOUND', ('role ', 'does not exist')),
+        ('READ_PERMISSION_DENIED', ('permission denied',)),
+        ('DNS_RESOLUTION_FAILED', ('could not translate host name', 'name or service not known', 'temporary failure in name resolution')),
+        ('NETWORK_UNREACHABLE', ('network is unreachable', 'no route to host')),
+        ('CONNECTION_REFUSED', ('connection refused',)),
+        ('CONNECTION_TIMEOUT', ('connection timed out', 'timeout expired')),
+        ('TLS_CERTIFICATE_VERIFICATION_FAILED', ('certificate verify failed', 'certificate verification failed', 'root certificate file')),
+        ('TLS_CONNECTION_FAILED', ('ssl error', 'tls error', 'server does not support ssl')),
+        ('CONNECTION_LIMIT_REACHED', ('too many connections', 'maxclients', 'remaining connection slots')),
+        ('READ_ONLY_QUERY_TIMEOUT', ('statement timeout', 'lock timeout')),
+        ('READ_ONLY_SQL_REJECTED', ('read-only transaction',)),
+        ('DATABASE_PARAMETER_REJECTED', ('unsupported startup parameter', 'unrecognized configuration parameter')),
+    )
+    for category, markers in checks:
+        # A role-not-found match needs BOTH phrases; other categories match any fixed marker.
+        if (all(marker in message for marker in markers) if category == 'DATABASE_ROLE_NOT_FOUND' else any(marker in message for marker in markers)):
+            return category
+    return 'CONNECTION_OR_READ_ONLY_QUERY_FAILED'
+
+
 def query(env, sql, runner=subprocess.run):
     # SQL supplied only by the fixed program below; no user-provided SQL/identifiers interpolated.
     wrapper = "BEGIN READ ONLY;\nSET LOCAL statement_timeout='20s';\nSET LOCAL lock_timeout='3s';\n" + sql + '\nROLLBACK;\n'
@@ -100,7 +128,7 @@ def query(env, sql, runner=subprocess.run):
     except (OSError, subprocess.TimeoutExpired):
         raise Refused('CLIENT_UNAVAILABLE_OR_QUERY_TIMEOUT') from None
     if p.returncode != 0:
-        raise Refused('CONNECTION_OR_READ_ONLY_QUERY_FAILED')
+        raise Refused(connection_failure_category(p.stderr))
     try:
         return json.loads(p.stdout.strip())
     except (ValueError, TypeError):
@@ -248,11 +276,15 @@ def main():
     for kind in ('uam', 'vvft'):
         item = {'targetRefMatch': True, 'independentProjectRefsConfirmedByConfiguration': True}
         report['databases'][kind.upper()] = item
+        stage = 'RUNTIME_ROLE_CHECK'
         try:
             item['runtime'] = query(config[kind.upper() + '_DATABASE_URL'], RUNTIME_SQL.replace('__EXPECTED_APP_ROLE__', kind + '_app'))
+            stage = 'EXISTING_APP_ROLE_CATALOG'
             item['appRole'] = query(config[kind.upper() + '_DIRECT_URL'], APP_ROLE_SQL.replace('__EXPECTED_APP_ROLE__', kind + '_app'))
             item['appRoleDisposition'] = app_role_disposition(item['appRole'])
+            stage = 'SCHEMA_CATALOG'
             catalog = query(config[kind.upper() + '_DIRECT_URL'], CATALOG_SQL)
+            stage = 'MIGRATION_HISTORY'
             history = query(config[kind.upper() + '_DIRECT_URL'], HISTORY_SQL) if catalog.get('historyPresent') else []
             item['catalog'] = safe_catalog(kind, catalog, history, expected_models(kind))
             item['connectivity'] = 'RUNTIME_AND_DIRECT_SELECT_SUCCEEDED'
@@ -262,10 +294,12 @@ def main():
         except Refused as e:
             item['connectivity'] = 'FAILED_OR_INCOMPLETE'
             item['code'] = str(e)
+            item['failedStep'] = stage
         except Exception:
             # Never emit raw driver errors, database strings, source values or tracebacks.
             item['connectivity'] = 'FAILED_OR_INCOMPLETE'
             item['code'] = 'UNEXPECTED_INSPECTION_ERROR'
+            item['failedStep'] = stage
     report['status'] = 'REVIEW_REQUIRED'
     report['liveVerification'] = 'Metadata inspection only, not approval to migrate/deploy or proof of application/RLS behavior'
     output = json.dumps(report, indent=2)
