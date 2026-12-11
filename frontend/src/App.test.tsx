@@ -8,9 +8,15 @@ import App from './App';
 describe('MVP shell', () => {
   it('renders public home + navigation', () => {
     const qc = new QueryClient();
-    render(<QueryClientProvider client={qc}><BrowserRouter><App /></BrowserRouter></QueryClientProvider>);
-    expect(screen.getByText(/Vatavriksha/i)).toBeTruthy();
+    render(
+      <QueryClientProvider client={qc}>
+        <BrowserRouter>
+          <App />
+        </BrowserRouter>
+      </QueryClientProvider>,
+    );
+    expect(screen.getAllByRole('link', { name: 'Vatavriksha home' })).toHaveLength(2);
     expect(screen.getByText(/Get started/i)).toBeTruthy();
-    expect(screen.getByText(/Sign in/i)).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Sign in/i })).toBeTruthy();
   });
 });
