@@ -15,6 +15,7 @@
     "prisma:vvft:migrate": "prisma migrate dev --schema prisma/vvft/schema.prisma",
     "prisma:uam:generate": "prisma generate --schema prisma/uam/schema.prisma",
     "prisma:vvft:generate": "prisma generate --schema prisma/vvft/schema.prisma",
+    "prisma:generate:all": "npm run prisma:uam:generate && npm run prisma:vvft:generate",
     "lint": "eslint .",
     "format": "prettier --write .",
     "build": "npm run build -w backend && npm run build -w frontend"
